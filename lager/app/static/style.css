@@ -101,3 +101,25 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .ask h3 { margin: 0 0 8px; overflow-wrap: anywhere; }
 .ask .actions { margin-bottom: 0; }
 [hidden] { display: none !important; }
+.btn.big { font-size: 1.1rem; padding: 14px 22px; min-height: 54px; }
+.btn.disabled { opacity: .5; }
+.inline { display: flex; gap: 8px; }
+.inline .btn { flex: none; }
+.card.product { display: flex; gap: 12px; align-items: flex-start; }
+.card.product img { width: 96px; height: 96px; object-fit: contain; background: #fff; border-radius: 8px; }
+.card .title { font-weight: 600; }
+body.noscroll { overflow: hidden; }
+.scanner { position: fixed; inset: 0; z-index: 20; background: #000; color: #fff; display: flex; flex-direction: column; }
+.scan-top, .scan-bottom { display: flex; gap: 8px; align-items: center; padding: 10px 12px; flex-wrap: wrap; }
+.scan-top { justify-content: space-between; padding-top: calc(10px + env(safe-area-inset-top)); }
+.scan-bottom { justify-content: center; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+.btn.light { color: #fff; }
+.scan-stage { position: relative; flex: 1; overflow: hidden; }
+.scan-stage video { width: 100%; height: 100%; object-fit: cover; }
+.scan-frame { position: absolute; left: 10%; right: 10%; top: 20%; bottom: 20%; border: 3px solid rgba(255,255,255,.85);
+  border-radius: 14px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.35); }
+.scanner.nocam .scan-frame { display: none; }
+.scan-msg { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; margin: 0; padding: 0 16px;
+  text-shadow: 0 1px 3px #000; }
+.scanner.nocam .scan-msg { top: 40%; bottom: auto; font-size: 1.05rem; }
+.scan-type { display: flex; gap: 8px; width: 100%; max-width: 480px; }

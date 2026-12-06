@@ -12,7 +12,7 @@ jobs:
           python-version: "3.13"
       - run: pip install -r lager/requirements.txt pytest httpx
       - run: pytest -q
-      - run: node --check lager/app/static/app.js
+      - run: node --check lager/app/static/app.js && node --check lager/app/static/scanner.js
   build:
     runs-on: ubuntu-latest
     steps:

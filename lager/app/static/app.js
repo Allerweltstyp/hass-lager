@@ -1,7 +1,8 @@
 "use strict";
 // Lager – Oberfläche. Bewusst ohne Framework/Build-Schritt: weniger Abhängigkeiten, weniger Pflege.
 
-const $view = document.getElementById("view");
+let $current = document.getElementById("view");
+const currentView = () => $current;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -165,6 +166,7 @@ async function pickParentForNew(name) {
 // ---------------------------------------------------------------- Ansichten
 
 async function viewSearch(params) {
+  const $view = currentView();
   const q = params.get("q") || "";
   const tag = params.get("tag") || "";
   const filter = params.get("filter") || "";
@@ -202,7 +204,8 @@ async function viewSearch(params) {
     const data = await api("items?" + qs);
     if (my !== seq) return;
     const searching = input.value.trim() || tag || filter;
-    const box = document.getElementById("results");
+    const box = $view.querySelector("#results");
+    if (!box) return;
     if (!data.total) {
       box.innerHTML = stats.items === 0
         ? `<div class="empty">Noch nichts erfasst.<br><br><a class="btn" href="#/loc">Orte anlegen</a>
@@ -228,6 +231,7 @@ async function viewSearch(params) {
 }
 
 async function viewLocation(id) {
+  const $view = currentView();
   if (id === null) {
     const all = await locations(true);
     const top = all.filter((l) => l.parent_id === null);
@@ -250,6 +254,8 @@ async function viewLocation(id) {
     <div class="actions">
       <a class="btn" href="#/new?loc=${loc.id}">＋ Gegenstand</a>
       <button class="btn soft" id="add-sub">＋ Unterort</button>
+      <a class="btn soft" href="#/box/${loc.id}">📦 Kisten-Modus</a>
+      <button class="btn ghost" id="label-loc">🏷 Etikett</button>
       <button class="btn ghost" id="edit-loc">Bearbeiten</button>
     </div>
     ${loc.children.length ? `<h2>Unterorte</h2><ul class="list">${loc.children.map((c) => `
@@ -261,9 +267,18 @@ async function viewLocation(id) {
       href="#/locitems/${loc.id}">Alle ${loc.total_items} Gegenstände inkl. Unterorte</a></div>` : ""}`;
   document.getElementById("add-sub").onclick = () => addLocation(loc.id);
   document.getElementById("edit-loc").onclick = () => editLocation(loc);
+  document.getElementById("label-loc").onclick = async () => {
+    const all = await locations(true);
+    const sub = [...subtree(all, loc.id)];
+    const choice = sub.length > 1 ? await ask({ title: "Etiketten drucken", text: `Für „${loc.name}“ allein oder inkl. ${sub.length - 1} Unterorte?`,
+      buttons: [{ label: "Abbrechen", cls: "ghost" }, { label: "Inkl. Unterorte", cls: "soft", value: "all" }, { label: "Nur diesen", value: "one" }] }) : "one";
+    if (!choice) return;
+    labelQueue.add("l", choice === "all" ? sub : [loc.id]);
+  };
 }
 
 async function viewLocationItems(id) {
+  const $view = currentView();
   const [loc, data] = await Promise.all([api("locations/" + id), api(`items?location=${id}&limit=200`)]);
   $view.innerHTML = `${crumbs(loc.path, true)}<h1>Alles in ${esc(loc.name)}</h1>
     <ul class="list">${data.items.map(itemRow).join("")}</ul>
@@ -310,6 +325,7 @@ async function editLocation(loc) {
 }
 
 async function viewItem(id) {
+  const $view = currentView();
   const it = await api("items/" + id);
   const photos = it.photos.map((p) =>
     `<a href="${photoUrl(p.id)}" target="_blank"><img src="${photoUrl(p.id)}" loading="lazy"
@@ -330,6 +346,7 @@ async function viewItem(id) {
       <label class="btn soft">📷 Foto<input type="file" accept="image/*" id="add-photo" hidden multiple></label>
       <button class="btn soft" id="move">Verschieben</button>
       <a class="btn ghost" href="#/item/${it.id}/edit">Bearbeiten</a>
+      <button class="btn ghost" id="label-item">🏷 Etikett</button>
     </div>
     ${it.quantity !== null ? `<div class="card qty"><button class="btn soft" data-d="-1" aria-label="weniger">−</button>
       <span class="n" id="qty">${it.quantity}</span><button class="btn soft" data-d="1" aria-label="mehr">+</button>
@@ -358,6 +375,7 @@ async function viewItem(id) {
     }
     route();
   };
+  document.getElementById("label-item").onclick = () => labelQueue.add("i", [it.id]);
   document.getElementById("add-photo").onchange = (e) => upload(e.target.files, "photo");
   document.getElementById("add-receipt").onchange = (e) => upload(e.target.files, "receipt");
   document.getElementById("move").onclick = async () => {
@@ -388,6 +406,7 @@ async function viewItem(id) {
 }
 
 async function viewEdit(id, params) {
+  const $view = currentView();
   const isNew = id === null;
   const it = isNew ? { name: "", description: "", notes: "", barcode: "", unit: "", tags: [], quantity: null,
     min_quantity: null, purchase_date: "", price: null, warranty_until: "", lent_to: "", location_id: null } : await api("items/" + id);
@@ -396,6 +415,12 @@ async function viewEdit(id, params) {
   if (isNew && presetLoc) {
     const l = (await locations(true)).find((x) => String(x.id) === presetLoc);
     if (l) loc = { id: l.id, path: l.path };
+  }
+  let product = null;
+  if (isNew && params.get("barcode")) {
+    it.barcode = params.get("barcode");
+    product = await api("products/" + encodeURIComponent(it.barcode)).catch(() => null);
+    if (product) it.name = productName(product);
   }
   const allTags = await api("tags");
   let tags = [...it.tags];
@@ -408,7 +433,8 @@ async function viewEdit(id, params) {
       <div class="chips" id="tagchips"></div>
       <input id="tagin" list="taglist" placeholder="Tag eingeben und Enter / Komma" enterkeyhint="done">
       <datalist id="taglist">${allTags.map((t) => `<option value="${esc(t.name)}">`).join("")}</datalist>
-      ${isNew ? `<label>Fotos</label><input type="file" id="photos" accept="image/*" multiple>` : ""}
+      ${isNew ? `<label>Fotos</label><input type="file" id="photos" accept="image/*" multiple>
+        <label id="pimg-row" ${product?.image_url ? "" : "hidden"}><input type="checkbox" id="pimg" checked style="width:auto"> Produktbild aus der Datenbank übernehmen</label>` : ""}
       <label><input type="checkbox" id="count" ${counting ? "checked" : ""} style="width:auto"> Menge zählen</label>
       <div id="countbox" class="grid2" ${counting ? "" : "hidden"}>
         <div><label for="quantity">Menge</label><input id="quantity" type="number" min="0" inputmode="numeric" value="${it.quantity ?? 1}"></div>
@@ -416,9 +442,11 @@ async function viewEdit(id, params) {
         <div><label for="min_quantity">Mindestbestand</label><input id="min_quantity" type="number" min="0" inputmode="numeric" value="${it.min_quantity ?? ""}"></div>
       </div>
       <label for="description">Beschreibung</label><textarea id="description" rows="2">${esc(it.description)}</textarea>
-      <details ${it.barcode || it.purchase_date || it.price !== null || it.warranty_until || it.lent_to || it.notes ? "open" : ""}>
+      <details ${isNew || it.barcode || it.purchase_date || it.price !== null || it.warranty_until || it.lent_to || it.notes ? "open" : ""}>
         <summary>Weitere Angaben</summary>
-        <label for="barcode">Barcode / EAN</label><input id="barcode" inputmode="numeric" value="${esc(it.barcode)}">
+        <label for="barcode">Barcode / EAN</label>
+        <div class="inline"><input id="barcode" inputmode="numeric" value="${esc(it.barcode)}">
+          <button type="button" class="btn soft" id="scan-bc" aria-label="Barcode scannen">📷</button></div>
         <div class="grid2">
           <div><label for="purchase_date">Kaufdatum</label><input id="purchase_date" type="date" value="${esc(it.purchase_date || "")}"></div>
           <div><label for="price">Preis (€)</label><input id="price" type="number" step="0.01" min="0" inputmode="decimal" value="${it.price ?? ""}"></div>
@@ -455,6 +483,15 @@ async function viewEdit(id, params) {
     $("loc").textContent = loc.path || "— Ort wählen —";
   };
   $("cancel").onclick = () => history.back();
+  $("scan-bc").onclick = async () => {
+    const code = await Scanner.scan({ title: "Barcode scannen" });
+    if (!code) return;
+    $("barcode").value = code;
+    const p = await api("products/" + encodeURIComponent(code)).catch(() => null);
+    if (p && !$("name").value.trim()) $("name").value = productName(p);
+    if (p) toast("Produkt: " + productName(p));
+    if (isNew) { product = p; $("pimg-row").hidden = !p?.image_url; }
+  };
 
   const num = (v) => v === "" ? null : Number(v);
   let next = false;
@@ -482,6 +519,9 @@ async function viewEdit(id, params) {
           fd.append("file", f);
           await api(`items/${saved.id}/photos`, { method: "POST", body: fd }).catch((err) => toast(err.message));
         }
+        if (product?.image_url && $("pimg").checked && body.barcode) {
+          await api(`items/${saved.id}/photos/from-product`, { method: "POST" }).catch(() => toast("Produktbild nicht verfügbar"));
+        }
       }
       toast("Gespeichert");
       if (next) {
@@ -499,8 +539,9 @@ async function viewEdit(id, params) {
 }
 
 async function viewTags() {
+  const $view = currentView();
   const tags = await api("tags");
-  $view.innerHTML = `<h1>Tags</h1>
+  $view.innerHTML = `<div class="actions end"><a class="btn ghost" href="#/labels">🏷 Etiketten drucken${labelQueue.count() ? ` (${labelQueue.count()})` : ""}</a></div><h1>Tags</h1>
     ${tags.length ? `<ul class="list">${tags.map((t) => `<li class="row">
       <a class="main" href="#/?tag=${encodeURIComponent(t.name)}"><div class="title">#${esc(t.name)}</div>
       <div class="sub">${t.item_count} Gegenstände</div></a>
@@ -521,6 +562,247 @@ async function viewTags() {
   };
 }
 
+// ---------------------------------------------------------------- Scannen
+
+function productName(p) {
+  if (!p) return "";
+  const brand = p.brand && !p.name.toLowerCase().includes(p.brand.toLowerCase()) ? p.brand + " " : "";
+  return (brand + p.name + (p.quantity ? " (" + p.quantity + ")" : "")).trim();
+}
+
+async function viewScan() {
+  const $view = currentView();
+  $view.innerHTML = `<h1>Scannen</h1>
+    <p class="muted">Produkt-Barcode oder Lager-Etikett (QR) scannen.</p>
+    <div class="actions"><button class="btn big" id="go">📷 Scannen</button></div>
+    <div id="scan-result"></div>`;
+  document.getElementById("go").onclick = () => runScan();
+  if (scanRequested) { scanRequested = false; runScan(); }
+}
+
+// Antippen von „Scannen“ in der Leiste öffnet sofort die Kamera (nicht aber „Zurück“ zur Seite).
+let scanRequested = false;
+document.querySelector('[data-tab="scan"]').addEventListener("click", () => {
+  if (location.hash === "#/scan") runScan(); else scanRequested = true;
+});
+
+async function runScan() {
+  const code = await Scanner.scan();
+  if (!code) return;
+  const box = document.getElementById("scan-result");
+  if (box) box.innerHTML = `<div class="empty">Suche „${esc(code)}“…</div>`;
+  let r;
+  try { r = await api("scan/" + encodeURIComponent(code)); } catch (e) { return toast(e.message); }
+  if (r.type === "location") return (location.hash = "#/loc/" + r.id);
+  if (r.type === "item") return (location.hash = "#/item/" + r.item.id);
+  if (r.type === "items" && r.items.length === 1) return (location.hash = "#/item/" + r.items[0].id);
+  if (!box) return;
+  const newLink = `#/new?barcode=${encodeURIComponent(r.code)}`;
+  if (r.type === "items") {
+    box.innerHTML = `<h2>${r.items.length} Gegenstände mit diesem Barcode</h2>
+      <ul class="list">${r.items.map(itemRow).join("")}</ul>
+      <div class="actions"><a class="btn soft" href="${newLink}">＋ Weiteren anlegen</a></div>`;
+  } else if (r.type === "product" && r.product) {
+    const p = r.product;
+    box.innerHTML = `<div class="card product">
+        ${p.image_url ? `<img src="${esc(p.image_url)}" alt="" referrerpolicy="no-referrer">` : ""}
+        <div><div class="title">${esc(productName(p))}</div>
+        <div class="muted small">Barcode ${esc(r.code)} · Quelle: ${esc(p.source)}</div>
+        <p>Noch nicht im Lager.</p></div></div>
+      <div class="actions"><a class="btn" href="${newLink}">＋ Ins Lager aufnehmen</a></div>`;
+  } else if (r.type === "unknown") {
+    box.innerHTML = `<div class="empty">Etikett ${esc(r.code)} gehört zu keinem Ort oder Gegenstand (mehr).</div>`;
+  } else {
+    box.innerHTML = `<div class="card"><div class="title">Unbekannter Code</div>
+        <div class="muted small">${esc(r.code)} – keine Produktdaten gefunden.</div></div>
+      <div class="actions"><a class="btn" href="${newLink}">＋ Mit diesem Barcode anlegen</a></div>`;
+  }
+}
+
+// ---------------------------------------------------------------- Kisten-Modus
+
+const boxLogs = {};
+
+async function viewBox(id) {
+  const $view = currentView();
+  const loc = await api("locations/" + id);
+  const log = (boxLogs[id] = boxLogs[id] || []);
+  const auto = localStorage.getItem("lager.boxAuto") !== "0";
+  $view.innerHTML = `${crumbs(loc.path, true)}
+    <h1>📦 Einlagern in „${esc(loc.name)}“</h1>
+    <p class="muted small">Scanne Gegenstände (Barcode oder Lager-Etikett): Sie werden hierher verschoben,
+      bei gezählten Dingen erhöht sich die Menge. Unbekannte Barcodes legst du direkt hier an.</p>
+    <div class="actions"><button class="btn big" id="go">📷 Scannen</button></div>
+    <label class="small"><input type="checkbox" id="auto" ${auto ? "checked" : ""} style="width:auto">
+      Nach jedem Scan automatisch weiterscannen</label>
+    <h2>Diese Sitzung</h2>
+    <ul class="list" id="log">${log.length ? "" : `<li class="row muted">Noch nichts gescannt.</li>`}</ul>
+    <div class="actions"><a class="btn ghost" href="#/loc/${id}">Fertig – zum Ort</a></div>`;
+  const $log = document.getElementById("log");
+  const render = () => {
+    if (!log.length) return;
+    $log.innerHTML = log.map((e, i) => `<li class="row"><span class="main"><div>${esc(e.text)}</div>
+      <div class="sub">${esc(e.sub || "")}</div></span>
+      ${e.undo && !e.undone ? `<button class="btn ghost" data-undo="${i}">Rückgängig</button>` : e.undone ? `<span class="muted small">rückgängig</span>` : ""}</li>`).join("");
+  };
+  render();
+  $log.onclick = async (e) => {
+    const b = e.target.closest("[data-undo]");
+    if (!b) return;
+    const entry = log[+b.dataset.undo];
+    try { await entry.undo(); entry.undone = true; render(); } catch (err) { toast(err.message); }
+  };
+  document.getElementById("auto").onchange = (e) => localStorage.setItem("lager.boxAuto", e.target.checked ? "1" : "0");
+
+  const store = async (item) => {
+    if (item.location_id !== id) {
+      const before = item.location_id;
+      await api("items/" + item.id, { method: "PATCH", json: { location_id: id } });
+      return { text: `↪ ${item.name}`, sub: `hierher verschoben (vorher: ${item.location || "ohne Ort"})`,
+        undo: () => api("items/" + item.id, { method: "PATCH", json: { location_id: before } }) };
+    }
+    if (item.quantity !== null) {
+      const r = await api(`items/${item.id}/quantity`, { method: "POST", json: { delta: 1 } });
+      return { text: `＋1 ${item.name}`, sub: `jetzt ${r.quantity}${item.unit ? " " + item.unit : ""}`,
+        undo: () => api(`items/${item.id}/quantity`, { method: "POST", json: { delta: -1 } }) };
+    }
+    return { text: `✓ ${item.name}`, sub: "ist schon hier" };
+  };
+
+  const once = async () => {
+    const code = await Scanner.scan({ title: `Einlagern in „${loc.name}“` });
+    if (!code) return false;
+    const r = await api("scan/" + encodeURIComponent(code));
+    let entry = null;
+    if (r.type === "item") entry = await store(r.item);
+    else if (r.type === "items") {
+      let item = r.items.find((x) => x.location_id === id) || (r.items.length === 1 ? r.items[0] : null);
+      if (!item) {
+        const pick = await ask({ title: "Welcher Gegenstand?", text: `Mehrere Gegenstände haben den Barcode ${r.code}.`,
+          buttons: [{ label: "Abbrechen", cls: "ghost" }, ...r.items.slice(0, 4).map((x) => ({ label: `${x.name} (${x.location || "ohne Ort"})`, cls: "soft", value: x.id }))] });
+        item = r.items.find((x) => x.id === pick);
+      }
+      if (item) entry = await store(item);
+    } else if (r.type === "location") {
+      entry = { text: `Ort-Etikett: ${r.path}`, sub: "Orte werden im Kisten-Modus nicht verschoben" };
+    } else if (r.type === "unknown") {
+      entry = { text: `Unbekanntes Etikett ${r.code}` };
+    } else {
+      const p = r.product;
+      const name = await ask({ title: "Neuer Gegenstand", text: `Barcode ${r.code}${p ? "" : " – keine Produktdaten gefunden"}`,
+        input: true, value: productName(p), placeholder: "Name",
+        buttons: [{ label: "Überspringen", cls: "ghost" }, { label: "Anlegen", value: true }] });
+      if (name && name.trim()) {
+        const item = await api("items", { method: "POST", json: { name: name.trim(), barcode: r.code, location_id: id } });
+        if (p?.image_url) await api(`items/${item.id}/photos/from-product`, { method: "POST" }).catch(() => {});
+        entry = { text: `★ ${item.name}`, sub: "neu angelegt",
+          undo: () => api("items/" + item.id, { method: "DELETE" }) };
+      }
+    }
+    if (entry) { log.unshift(entry); render(); toast(entry.text); }
+    return true;
+  };
+
+  const go = async () => {
+    try {
+      while (await once()) {
+        if (!document.getElementById("auto")?.checked || !location.hash.startsWith("#/box/" + id)) break;
+      }
+    } catch (e) { toast(e.message); }
+  };
+  document.getElementById("go").onclick = go;
+}
+
+// ---------------------------------------------------------------- Etiketten
+
+const labelQueue = {
+  get() {
+    try { return { l: [], i: [], ...JSON.parse(localStorage.getItem("lager.labels") || "{}") }; }
+    catch { return { l: [], i: [] }; }
+  },
+  save(q) { localStorage.setItem("lager.labels", JSON.stringify(q)); },
+  count() { const q = this.get(); return q.l.length + q.i.length; },
+  add(kind, ids) {
+    const q = this.get();
+    for (const x of ids) if (!q[kind].includes(x)) q[kind].push(x);
+    this.save(q);
+    toast(`Auf der Druckliste: ${this.count()} Etikett(en) – unter Tags › Etiketten drucken`);
+  },
+};
+
+async function viewLabels() {
+  const $view = currentView();
+  const q = labelQueue.get();
+  const [all, presets, items] = await Promise.all([
+    locations(true), api("labels/presets"),
+    Promise.all(q.i.map((id) => api("items/" + id).catch(() => null))),
+  ]);
+  const locs = q.l.map((id) => all.find((l) => l.id === id)).filter(Boolean);
+  const its = items.filter(Boolean);
+  const cfg = { preset: "3474", skip: 0, outline: false, cols: 3, rows: 8, width: 70, height: 37, left: 0, top: 0.5, hgap: 0, vgap: 0,
+    ...JSON.parse(localStorage.getItem("lager.labelCfg") || "{}") };
+  const num = (k, label, step = "0.1") => `<div><label for="c-${k}">${label}</label>
+    <input id="c-${k}" type="number" step="${step}" min="0" value="${cfg[k]}" inputmode="decimal"></div>`;
+  $view.innerHTML = `<h1>Etiketten drucken</h1>
+    <ul class="list">${locs.map((l) => `<li class="row"><span class="thumb">⌂</span><span class="main">
+        <div class="title">${esc(l.name)}</div><div class="sub">${esc(l.path)} · ${esc(l.code)}</div></span>
+        <button class="btn ghost" data-rm="l:${l.id}" aria-label="Entfernen">✕</button></li>`).join("")}
+      ${its.map((it) => `<li class="row"><span class="thumb">▢</span><span class="main">
+        <div class="title">${esc(it.name)}</div><div class="sub">${esc(it.code)}</div></span>
+        <button class="btn ghost" data-rm="i:${it.id}" aria-label="Entfernen">✕</button></li>`).join("")}
+      ${locs.length + its.length ? "" : `<li class="row muted">Die Druckliste ist leer. Füge Etiketten über „🏷 Etikett“ bei
+        Orten und Gegenständen hinzu.</li>`}</ul>
+    <div class="actions"><button class="btn soft" id="add-all">Alle Orte hinzufügen</button>
+      ${locs.length + its.length ? `<button class="btn ghost" id="clear">Liste leeren</button>` : ""}</div>
+    <form class="edit" id="cfg">
+      <label for="c-preset">Etikettenbogen (A4)</label>
+      <select id="c-preset">${presets.map((p) => `<option value="${p.id}" ${cfg.preset === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
+        <option value="custom" ${cfg.preset === "custom" ? "selected" : ""}>Eigene Maße…</option></select>
+      <div id="custom" class="grid2" ${cfg.preset === "custom" ? "" : "hidden"}>
+        ${num("cols", "Spalten", "1")}${num("rows", "Zeilen", "1")}${num("width", "Breite (mm)")}${num("height", "Höhe (mm)")}
+        ${num("left", "Rand links (mm)")}${num("top", "Rand oben (mm)")}${num("hgap", "Abstand waagrecht (mm)")}${num("vgap", "Abstand senkrecht (mm)")}
+      </div>
+      <label for="c-skip">Bereits benutzte Etiketten überspringen (angebrochener Bogen)</label>
+      <input id="c-skip" type="number" min="0" step="1" value="${cfg.skip}" inputmode="numeric">
+      <label><input type="checkbox" id="c-outline" ${cfg.outline ? "checked" : ""} style="width:auto">
+        Rahmen drucken (für einen Probedruck auf Normalpapier)</label>
+    </form>
+    <div class="actions"><a class="btn big" id="pdf" target="_blank" rel="noopener">📄 PDF öffnen</a></div>
+    <p class="muted small">Tipp: Erst auf Normalpapier probedrucken und gegen den Bogen halten. Beim Drucken
+      „Tatsächliche Größe / 100 %“ wählen, nicht „An Seite anpassen“.</p>`;
+
+  const $ = (x) => document.getElementById(x);
+  const update = () => {
+    cfg.preset = $("c-preset").value;
+    for (const k of ["cols", "rows", "width", "height", "left", "top", "hgap", "vgap"]) cfg[k] = Number($("c-" + k).value) || 0;
+    cfg.skip = Math.max(0, parseInt($("c-skip").value, 10) || 0);
+    cfg.outline = $("c-outline").checked;
+    $("custom").hidden = cfg.preset !== "custom";
+    localStorage.setItem("lager.labelCfg", JSON.stringify(cfg));
+    const p = new URLSearchParams({ l: locs.map((l) => l.id).join(","), i: its.map((i) => i.id).join(","),
+      preset: cfg.preset, skip: cfg.skip, outline: cfg.outline });
+    if (cfg.preset === "custom") for (const k of ["cols", "rows", "width", "height", "left", "top", "hgap", "vgap"]) p.set(k, cfg[k]);
+    const pdf = $("pdf");
+    pdf.href = "api/labels.pdf?" + p;
+    pdf.classList.toggle("disabled", !(locs.length + its.length));
+  };
+  $("cfg").oninput = update;
+  update();
+  $view.onclick = (e) => {
+    const rm = e.target.closest("[data-rm]");
+    if (rm) {
+      const [k, id] = rm.dataset.rm.split(":");
+      const cur = labelQueue.get();
+      cur[k] = cur[k].filter((x) => x !== Number(id));
+      labelQueue.save(cur);
+      route();
+    } else if (e.target.id === "clear") { labelQueue.save({ l: [], i: [] }); route(); }
+    else if (e.target.id === "add-all") { labelQueue.add("l", all.map((l) => l.id)); route(); }
+    else if (e.target.closest("#pdf.disabled")) { e.preventDefault(); toast("Die Druckliste ist leer."); }
+  };
+}
+
+
 // ---------------------------------------------------------------- Router
 
 async function route() {
@@ -528,9 +810,14 @@ async function route() {
   const [path, query] = hash.split("?");
   const params = new URLSearchParams(query || "");
   const parts = path.split("/").filter(Boolean);
-  const tab = { loc: "loc", locitems: "loc", new: "new", tags: "tags" }[parts[0]] || "search";
+  const tab = { loc: "loc", locitems: "loc", box: "loc", new: "new", tags: "tags", labels: "tags", scan: "scan" }[parts[0]] || "search";
   document.querySelectorAll(".tabbar a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
-  $view.onclick = null;
+  // Jede Ansicht bekommt ein frisches Element: verspätete Antworten einer vorigen Ansicht landen im Leeren.
+  const mine = document.createElement("main");
+  mine.id = "view";
+  mine.setAttribute("aria-live", "polite");
+  $current.replaceWith(mine);
+  $current = mine;
   try {
     if (!parts.length) await viewSearch(params);
     else if (parts[0] === "loc") await viewLocation(parts[1] ? Number(parts[1]) : null);
@@ -539,9 +826,13 @@ async function route() {
     else if (parts[0] === "item") await viewItem(Number(parts[1]));
     else if (parts[0] === "new") await viewEdit(null, params);
     else if (parts[0] === "tags") await viewTags();
+    else if (parts[0] === "scan") await viewScan();
+    else if (parts[0] === "box") await viewBox(Number(parts[1]));
+    else if (parts[0] === "labels") await viewLabels();
     else location.hash = "#/";
   } catch (e) {
-    $view.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    if (mine.isConnected) mine.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    else return;
   }
   if (!parts.length) return;
   window.scrollTo(0, 0);

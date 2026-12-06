@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import sqlite3
 import time
 from pathlib import Path
@@ -10,11 +11,11 @@ from typing import Iterator
 from urllib.parse import unquote
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
-from . import db, images
+from . import db, images, labels, products, settings
 
 STATIC_DIR = Path(__file__).parent / "static"
 # Nur der Ingress-Proxy von Home Assistant darf zugreifen. "*" nur für Entwicklung/Tests.
@@ -658,6 +659,120 @@ def delete_tag(tag_id: int, conn=Depends(get_db)):
         locs = load_locations(conn)
         for i in ids:
             reindex_item(conn, i, locs)
+
+
+# --- Scannen & Produktdaten
+
+CODE_RE = re.compile(r"^(?:LAGER:)?([LG]-[A-HJ-NP-Z2-9]{6})$", re.IGNORECASE)
+
+
+@app.get("/api/scan/{code}")
+def scan(code: str, conn=Depends(get_db)):
+    """Was verbirgt sich hinter einem gescannten Code?"""
+    code = code.strip()
+    own = CODE_RE.match(code)
+    locs = load_locations(conn)
+    if own:
+        c = own.group(1).upper()
+        if c.startswith("L-"):
+            row = conn.execute("SELECT id FROM locations WHERE code = ?", (c,)).fetchone()
+            if row:
+                return {"type": "location", "code": c, "id": row["id"], "path": path_text(locs, row["id"])}
+        else:
+            row = conn.execute("SELECT * FROM items WHERE code = ?", (c,)).fetchone()
+            if row:
+                return {"type": "item", "code": c, "item": item_summary(conn, row, locs)}
+        return {"type": "unknown", "code": c}
+    # UPC-A (12 Ziffern) und EAN-13 mit führender 0 sind derselbe Code
+    variants = {code}
+    if code.isdigit() and len(code) == 12:
+        variants.add("0" + code)
+    if code.isdigit() and len(code) == 13 and code.startswith("0"):
+        variants.add(code[1:])
+    rows = conn.execute(
+        f"SELECT * FROM items WHERE barcode IN ({','.join('?' * len(variants))}) "
+        "ORDER BY name COLLATE NOCASE LIMIT 50", tuple(variants),
+    ).fetchall()
+    if rows:
+        return {"type": "items", "code": code, "items": [item_summary(conn, r, locs) for r in rows]}
+    return {"type": "product", "code": code, "product": product_info(code, conn)}
+
+
+@app.get("/api/products/{code}")
+def product_info(code: str, conn=Depends(get_db)):
+    return products.lookup(conn, code.strip(), settings.get()["barcode_lookup"])
+
+
+@app.post("/api/items/{item_id}/photos/from-product", status_code=201)
+def photo_from_product(item_id: int, request: Request, conn=Depends(get_db)):
+    """Übernimmt das Produktbild zum Barcode des Gegenstands (nur aus dem Produktdaten-Cache)."""
+    row = conn.execute("SELECT barcode FROM items WHERE id = ?", (item_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "Gegenstand nicht gefunden")
+    product = products.lookup(conn, row["barcode"], settings.get()["barcode_lookup"])
+    url = (product or {}).get("image_url")
+    data = products.download_image(url) if url else None
+    if not data:
+        raise HTTPException(404, "Kein Produktbild verfügbar")
+    try:
+        name = images.save_photo(data, db.PHOTO_DIR)
+    except images.InvalidImage as exc:
+        raise HTTPException(400, str(exc)) from exc
+    with tx(conn):
+        pos = conn.execute(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM photos WHERE item_id = ?", (item_id,)
+        ).fetchone()[0]
+        cur = conn.execute(
+            "INSERT INTO photos (item_id, filename, kind, position, created_at) VALUES (?, ?, 'photo', ?, ?)",
+            (item_id, name, pos, time.time()),
+        )
+        log(conn, item_id, current_user(request), "Produktbild übernommen")
+    return {"id": cur.lastrowid, "kind": "photo"}
+
+
+# --- Etiketten
+
+def _ids(s: str) -> list[int]:
+    return [int(x) for x in s.split(",") if x.strip().isdigit()]
+
+
+@app.get("/api/labels/presets")
+def label_presets():
+    return [{"id": k, "name": v.name, "cols": v.cols, "rows": v.rows} for k, v in labels.PRESETS.items()]
+
+
+@app.get("/api/labels.pdf")
+def labels_pdf(
+    l: str = "", i: str = "", preset: str = "3474", skip: int = 0, outline: bool = False,
+    cols: int | None = None, rows: int | None = None, width: float | None = None,
+    height: float | None = None, left: float | None = None, top: float | None = None,
+    hgap: float = 0, vgap: float = 0, conn=Depends(get_db),
+):
+    if preset == "custom":
+        if None in (cols, rows, width, height, left, top):
+            raise HTTPException(400, "Für eigene Bögen bitte alle Maße angeben")
+        if not (0 < cols <= 10 and 0 < rows <= 30 and 10 <= width <= 210 and 8 <= height <= 297):
+            raise HTTPException(400, "Unplausible Etikettenmaße")
+        sheet = labels.Sheet("Eigener Bogen", cols, rows, width, height, left, top, hgap, vgap)
+    elif preset in labels.PRESETS:
+        sheet = labels.PRESETS[preset]
+    else:
+        raise HTTPException(400, "Unbekannter Etikettenbogen")
+    locs = load_locations(conn)
+    result: list[labels.Label] = []
+    for lid in _ids(l):
+        if lid in locs:
+            parent = locs[lid]["parent_id"]
+            result.append(labels.Label(locs[lid]["code"], locs[lid]["name"], path_text(locs, parent)))
+    for iid in _ids(i):
+        row = conn.execute("SELECT name, code, location_id FROM items WHERE id = ?", (iid,)).fetchone()
+        if row:
+            result.append(labels.Label(row["code"], row["name"], path_text(locs, row["location_id"])))
+    if not result:
+        raise HTTPException(400, "Keine Etiketten ausgewählt")
+    pdf = labels.render(result, sheet, skip=max(0, min(skip, sheet.cols * sheet.rows - 1)), outline=outline)
+    return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": 'inline; filename="lager-etiketten.pdf"'})
 
 
 # --- Oberfläche

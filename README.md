@@ -9,7 +9,7 @@ Home-Assistant-Anmeldung (Ingress) erreichbar.
 
 - [x] **Phase 1 – Kern:** Orte, Gegenstände, Tags, Fotos & Belege, Mengen mit
       Mindestbestand, Verleih, Volltextsuche, Verlauf, mobile Oberfläche
-- [ ] **Phase 2 – Scannen:** Barcode/QR-Scan mit der Handykamera, Produktdaten per EAN,
+- [x] **Phase 2 – Scannen:** Barcode/QR-Scan mit der Handykamera, Produktdaten per EAN,
       QR-Etiketten für A4-Bögen, Kisten-Modus
 - [ ] **Phase 3 – Home Assistant:** Assist („Wo ist …?“), Sensoren, Einkaufsliste,
       Erinnerungen für Verleih und Garantie

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0
+- Scannen mit der Handykamera (Barcodes & QR); wenn die Live-Kamera nicht erlaubt ist,
+  per „Foto aufnehmen“ oder Eintippen.
+- Produktdaten (Name, Marke, Bild) zu EAN-Barcodes aus offenen Datenbanken, mit Zwischenspeicher;
+  abschaltbar in den Add-on-Optionen.
+- QR-Etiketten für Orte und Gegenstände als PDF für A4-Bögen (Zweckform/Avery oder eigene Maße),
+  angebrochene Bögen weiterverwenden.
+- Kisten-Modus: Gegenstände in einen Ort einscannen, mit Rückgängig.
+- Datenbank-Migration 2 (Barcode-Zwischenspeicher), mit automatischer Sicherung vorher.
+
 ## 0.1.0
 - Erste Version: verschachtelte Orte, Gegenstände, Tags, Fotos & Belege, Mengen mit
   Mindestbestand, Verleih-Feld, Volltextsuche (auch Wortteile), Verlauf pro Gegenstand,

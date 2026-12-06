@@ -14,3 +14,4 @@ h11==0.16.0
 idna==3.21
 typing-inspection==0.4.5
 typing_extensions==4.16.0
+segno==1.6.6

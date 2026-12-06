@@ -28,6 +28,22 @@ Repository-Adresse ein:
 Alle Benutzer von Home Assistant können das Add-on nutzen; Änderungen werden mit
 ihrem Namen im Verlauf gespeichert.
 
+## Scannen
+
+- **Scannen** (Mitte der Leiste): Lager-Etikett → öffnet den Ort/Gegenstand; Produkt-Barcode →
+  zeigt vorhandene Gegenstände oder bietet an, das Produkt mit Name und Bild anzulegen.
+- Erlaubt das Handy bzw. die Home-Assistant-App die Live-Kamera nicht, nutze **„Foto aufnehmen“**
+  (Code möglichst groß und scharf fotografieren) oder **„Eintippen“**.
+- **Kisten-Modus** (auf jeder Ortsseite): nacheinander scannen, was in die Kiste kommt.
+  Bekanntes wird hierher verschoben (gezählte Dinge: Menge +1), Unbekanntes direkt angelegt.
+
+## Etiketten
+
+1. Bei Orten/Gegenständen **🏷 Etikett** antippen (bei Orten auch „inkl. Unterorte“).
+2. **Tags → 🏷 Etiketten drucken**: Bogen wählen, ggf. bereits benutzte Etiketten überspringen.
+3. **PDF öffnen** und mit „Tatsächliche Größe / 100 %“ drucken – am besten vom PC aus.
+   Vorher einmal mit „Rahmen drucken“ auf Normalpapier testen.
+
 ## Sicherheit & Daten
 
 - Kein offener Port: Zugriff ausschließlich über Home Assistant (Ingress, inkl. Anmeldung).
@@ -35,6 +51,9 @@ ihrem Namen im Verlauf gespeichert.
 - Daten liegen in `/data` des Add-ons (Datenbank `lager.db` + Ordner `photos`) und sind
   in den normalen **Home-Assistant-Backups** enthalten. Tipp: Backups zusätzlich auf
   ein NAS legen (Einstellungen → System → Speicher → Netzwerkspeicher).
+- Produktdaten-Abfragen senden nur den Barcode an die Datenbanken; abschaltbar unter
+  *Konfiguration → Produktdaten nachschlagen*. Produktbilder werden nur von öffentlichen
+  Servern geladen (kein Zugriff auf Geräte im Heimnetz).
 - Fotos werden auf max. 1600 px verkleinert (≈ 150–300 KB), um den Speicher des
   HA Green zu schonen.
 - Vor jeder Datenbank-Änderung durch ein Update wird automatisch eine Sicherung

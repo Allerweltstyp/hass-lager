@@ -84,6 +84,14 @@ MIGRATIONS: list[list[str]] = [
             tokenize = 'trigram case_sensitive 0'
         )""",
     ],
+    # 2: Zwischenspeicher für Produktdaten zu Barcodes
+    [
+        """CREATE TABLE barcode_cache (
+            code TEXT PRIMARY KEY,
+            data TEXT NOT NULL DEFAULT '',
+            fetched_at REAL NOT NULL
+        )""",
+    ],
 ]
 
 
