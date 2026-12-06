@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Lager</title>
+  <link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+  <main id="view" aria-live="polite"></main>
+  <nav class="tabbar" aria-label="Hauptnavigation">
+    <a href="#/" data-tab="search"><span class="ico" aria-hidden="true">⌕</span>Suchen</a>
+    <a href="#/loc" data-tab="loc"><span class="ico" aria-hidden="true">⌂</span>Orte</a>
+    <a href="#/new" data-tab="new" class="add"><span class="ico" aria-hidden="true">＋</span>Neu</a>
+    <a href="#/tags" data-tab="tags"><span class="ico" aria-hidden="true">#</span>Tags</a>
+  </nav>
+  <div id="toast" role="status"></div>
+  <dialog id="picker">
+    <form method="dialog" class="picker">
+      <header><input id="picker-q" type="search" placeholder="Ort suchen…" autocomplete="off">
+        <button value="cancel" class="btn ghost">Abbrechen</button></header>
+      <ul id="picker-list" class="list"></ul>
+    </form>
+  </dialog>
+  <dialog id="ask"></dialog>
+  <script src="static/app.js"></script>
+</body>
+</html>

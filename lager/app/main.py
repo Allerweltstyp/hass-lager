@@ -1,0 +1,670 @@
+"""Lager – Inventar-App für zu Hause (Home-Assistant-Add-on)."""
+from __future__ import annotations
+
+import contextlib
+import os
+import sqlite3
+import time
+from pathlib import Path
+from typing import Iterator
+from urllib.parse import unquote
+
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, ValidationError
+
+from . import db, images
+
+STATIC_DIR = Path(__file__).parent / "static"
+# Nur der Ingress-Proxy von Home Assistant darf zugreifen. "*" nur für Entwicklung/Tests.
+TRUSTED = {h.strip() for h in os.environ.get("LAGER_TRUSTED", "172.30.32.2").split(",")}
+MAX_UPLOAD = 25 * 1024 * 1024
+
+
+
+@contextlib.asynccontextmanager
+async def lifespan(_app: FastAPI):
+    db.init().close()
+    yield
+
+
+app = FastAPI(title="Lager", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+
+
+@app.middleware("http")
+async def only_ingress(request: Request, call_next):
+    client = request.client.host if request.client else ""
+    if "*" not in TRUSTED and client not in TRUSTED:
+        return JSONResponse({"detail": "Zugriff nur über Home Assistant"}, status_code=403)
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "same-origin"
+    return response
+
+
+# --------------------------------------------------------------------------- helpers
+
+def get_db() -> Iterator[sqlite3.Connection]:
+    conn = db.connect()
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+def current_user(request: Request) -> str:
+    """Home Assistant gibt den angemeldeten Benutzer über Ingress-Header mit."""
+    name = request.headers.get("X-Remote-User-Display-Name") or request.headers.get(
+        "X-Remote-User-Name"
+    )
+    return unquote(name) if name else "Unbekannt"
+
+
+@contextlib.contextmanager
+def tx(conn: sqlite3.Connection):
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+
+
+def load_locations(conn: sqlite3.Connection) -> dict[int, sqlite3.Row]:
+    return {r["id"]: r for r in conn.execute("SELECT * FROM locations")}
+
+
+def location_path(locs: dict[int, sqlite3.Row], loc_id: int | None) -> list[dict]:
+    path: list[dict] = []
+    seen: set[int] = set()
+    while loc_id is not None and loc_id in locs and loc_id not in seen:
+        seen.add(loc_id)
+        row = locs[loc_id]
+        path.append({"id": row["id"], "name": row["name"]})
+        loc_id = row["parent_id"]
+    return list(reversed(path))
+
+
+def path_text(locs: dict[int, sqlite3.Row], loc_id: int | None) -> str:
+    return " › ".join(p["name"] for p in location_path(locs, loc_id))
+
+
+def subtree_ids(locs: dict[int, sqlite3.Row], root: int) -> set[int]:
+    children: dict[int | None, list[int]] = {}
+    for row in locs.values():
+        children.setdefault(row["parent_id"], []).append(row["id"])
+    result, stack = set(), [root]
+    while stack:
+        cur = stack.pop()
+        if cur in result:
+            continue
+        result.add(cur)
+        stack.extend(children.get(cur, []))
+    return result
+
+
+def item_tags(conn: sqlite3.Connection, item_id: int) -> list[str]:
+    return [
+        r["name"]
+        for r in conn.execute(
+            "SELECT t.name FROM tags t JOIN item_tags it ON it.tag_id = t.id "
+            "WHERE it.item_id = ? ORDER BY t.name",
+            (item_id,),
+        )
+    ]
+
+
+def reindex_item(conn: sqlite3.Connection, item_id: int, locs=None) -> None:
+    locs = locs if locs is not None else load_locations(conn)
+    conn.execute("DELETE FROM items_fts WHERE rowid = ?", (item_id,))
+    row = conn.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
+    if row is None:
+        return
+    conn.execute(
+        "INSERT INTO items_fts (rowid, name, description, notes, barcode, tags, location) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            item_id,
+            row["name"],
+            row["description"],
+            row["notes"],
+            row["barcode"],
+            " ".join(item_tags(conn, item_id)),
+            path_text(locs, row["location_id"]),
+        ),
+    )
+
+
+def log(conn: sqlite3.Connection, item_id: int, user: str, action: str, detail: str = "") -> None:
+    conn.execute(
+        "INSERT INTO history (item_id, user, action, detail, at) VALUES (?, ?, ?, ?, ?)",
+        (item_id, user, action, detail, time.time()),
+    )
+
+
+def first_photo(conn: sqlite3.Connection, item_id: int) -> int | None:
+    row = conn.execute(
+        "SELECT id FROM photos WHERE item_id = ? AND kind = 'photo' ORDER BY position, id LIMIT 1",
+        (item_id,),
+    ).fetchone()
+    return row["id"] if row else None
+
+
+def item_summary(conn, row, locs) -> dict:
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "quantity": row["quantity"],
+        "unit": row["unit"],
+        "min_quantity": row["min_quantity"],
+        "location_id": row["location_id"],
+        "location": path_text(locs, row["location_id"]),
+        "tags": item_tags(conn, row["id"]),
+        "photo_id": first_photo(conn, row["id"]),
+        "lent_to": row["lent_to"],
+    }
+
+
+def set_tags(conn: sqlite3.Connection, item_id: int, tags: list[str]) -> None:
+    conn.execute("DELETE FROM item_tags WHERE item_id = ?", (item_id,))
+    for raw in tags:
+        name = raw.strip()
+        if not name:
+            continue
+        conn.execute("INSERT OR IGNORE INTO tags (name) VALUES (?)", (name,))
+        tag_id = conn.execute("SELECT id FROM tags WHERE name = ?", (name,)).fetchone()["id"]
+        conn.execute(
+            "INSERT OR IGNORE INTO item_tags (item_id, tag_id) VALUES (?, ?)", (item_id, tag_id)
+        )
+
+
+def unique_code(conn: sqlite3.Connection, table: str, prefix: str) -> str:
+    while True:
+        code = db.new_code(prefix)
+        if not conn.execute(f"SELECT 1 FROM {table} WHERE code = ?", (code,)).fetchone():
+            return code
+
+
+# --------------------------------------------------------------------------- models
+
+class LocationIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    parent_id: int | None = None
+    description: str = ""
+
+
+class LocationPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    parent_id: int | None = None
+    move: bool = False  # parent_id nur übernehmen, wenn move=True (None = oberste Ebene)
+    description: str | None = None
+
+
+class ItemIn(BaseModel):
+    name: str = Field(min_length=1, max_length=300)
+    description: str = ""
+    location_id: int | None = None
+    quantity: int | None = Field(default=None, ge=0)
+    min_quantity: int | None = Field(default=None, ge=0)
+    unit: str = ""
+    barcode: str = ""
+    notes: str = ""
+    purchase_date: str | None = None
+    price: float | None = None
+    warranty_until: str | None = None
+    lent_to: str = ""
+    tags: list[str] = []
+
+
+ITEM_FIELDS = [f for f in ItemIn.model_fields if f != "tags"]
+
+
+class QuantityIn(BaseModel):
+    delta: int | None = None
+    set: int | None = Field(default=None, ge=0)
+
+
+class TagPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    color: str | None = None
+
+
+# --------------------------------------------------------------------------- API
+
+@app.get("/api/me")
+def me(request: Request):
+    return {"name": current_user(request)}
+
+
+@app.get("/api/stats")
+def stats(conn=Depends(get_db)):
+    q = lambda sql: conn.execute(sql).fetchone()[0]  # noqa: E731
+    return {
+        "items": q("SELECT COUNT(*) FROM items"),
+        "locations": q("SELECT COUNT(*) FROM locations"),
+        "tags": q("SELECT COUNT(*) FROM tags"),
+        "lent": q("SELECT COUNT(*) FROM items WHERE lent_to <> ''"),
+        "low_stock": q(
+            "SELECT COUNT(*) FROM items WHERE quantity IS NOT NULL "
+            "AND min_quantity IS NOT NULL AND quantity < min_quantity"
+        ),
+    }
+
+
+# --- Orte
+
+@app.get("/api/locations")
+def list_locations(conn=Depends(get_db)):
+    locs = load_locations(conn)
+    counts = {
+        r["location_id"]: r["n"]
+        for r in conn.execute("SELECT location_id, COUNT(*) n FROM items GROUP BY location_id")
+    }
+    result = [
+        {
+            "id": r["id"],
+            "parent_id": r["parent_id"],
+            "name": r["name"],
+            "code": r["code"],
+            "path": path_text(locs, r["id"]),
+            "item_count": counts.get(r["id"], 0),
+        }
+        for r in locs.values()
+    ]
+    result.sort(key=lambda x: x["path"].lower())
+    return result
+
+
+@app.post("/api/locations", status_code=201)
+def create_location(data: LocationIn, conn=Depends(get_db)):
+    now = time.time()
+    with tx(conn):
+        if data.parent_id is not None and not conn.execute(
+            "SELECT 1 FROM locations WHERE id = ?", (data.parent_id,)
+        ).fetchone():
+            raise HTTPException(404, "Übergeordneter Ort nicht gefunden")
+        cur = conn.execute(
+            "INSERT INTO locations (parent_id, name, description, code, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (data.parent_id, data.name.strip(), data.description, unique_code(conn, "locations", "L"), now, now),
+        )
+    return get_location(cur.lastrowid, conn)
+
+
+@app.get("/api/locations/{loc_id}")
+def get_location(loc_id: int, conn=Depends(get_db)):
+    locs = load_locations(conn)
+    row = locs.get(loc_id)
+    if row is None:
+        raise HTTPException(404, "Ort nicht gefunden")
+    children = sorted(
+        (
+            {
+                "id": r["id"],
+                "name": r["name"],
+                "item_count": conn.execute(
+                    "SELECT COUNT(*) FROM items WHERE location_id = ?", (r["id"],)
+                ).fetchone()[0],
+                "child_count": sum(1 for x in locs.values() if x["parent_id"] == r["id"]),
+            }
+            for r in locs.values()
+            if r["parent_id"] == loc_id
+        ),
+        key=lambda x: x["name"].lower(),
+    )
+    items = [
+        item_summary(conn, r, locs)
+        for r in conn.execute(
+            "SELECT * FROM items WHERE location_id = ? ORDER BY name COLLATE NOCASE", (loc_id,)
+        )
+    ]
+    sub = subtree_ids(locs, loc_id)
+    total = conn.execute(
+        f"SELECT COUNT(*) FROM items WHERE location_id IN ({','.join('?' * len(sub))})",
+        tuple(sub),
+    ).fetchone()[0]
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "description": row["description"],
+        "parent_id": row["parent_id"],
+        "code": row["code"],
+        "path": location_path(locs, loc_id),
+        "children": children,
+        "items": items,
+        "total_items": total,
+    }
+
+
+@app.patch("/api/locations/{loc_id}")
+def update_location(loc_id: int, data: LocationPatch, conn=Depends(get_db)):
+    with tx(conn):
+        locs = load_locations(conn)
+        if loc_id not in locs:
+            raise HTTPException(404, "Ort nicht gefunden")
+        if data.name is not None:
+            conn.execute("UPDATE locations SET name = ? WHERE id = ?", (data.name.strip(), loc_id))
+        if data.description is not None:
+            conn.execute("UPDATE locations SET description = ? WHERE id = ?", (data.description, loc_id))
+        if data.move:
+            if data.parent_id is not None:
+                if data.parent_id not in locs:
+                    raise HTTPException(404, "Ziel-Ort nicht gefunden")
+                if data.parent_id in subtree_ids(locs, loc_id):
+                    raise HTTPException(400, "Ein Ort kann nicht in sich selbst verschoben werden")
+            conn.execute("UPDATE locations SET parent_id = ? WHERE id = ?", (data.parent_id, loc_id))
+        conn.execute("UPDATE locations SET updated_at = ? WHERE id = ?", (time.time(), loc_id))
+        # Ortsnamen stehen im Suchindex -> betroffene Gegenstände neu indizieren
+        locs = load_locations(conn)
+        sub = subtree_ids(locs, loc_id)
+        for r in conn.execute(
+            f"SELECT id FROM items WHERE location_id IN ({','.join('?' * len(sub))})", tuple(sub)
+        ).fetchall():
+            reindex_item(conn, r["id"], locs)
+    return get_location(loc_id, conn)
+
+
+@app.delete("/api/locations/{loc_id}", status_code=204)
+def delete_location(loc_id: int, conn=Depends(get_db)):
+    with tx(conn):
+        if not conn.execute("SELECT 1 FROM locations WHERE id = ?", (loc_id,)).fetchone():
+            raise HTTPException(404, "Ort nicht gefunden")
+        if conn.execute("SELECT 1 FROM locations WHERE parent_id = ?", (loc_id,)).fetchone() or \
+                conn.execute("SELECT 1 FROM items WHERE location_id = ?", (loc_id,)).fetchone():
+            raise HTTPException(409, "Der Ort ist nicht leer. Bitte zuerst Inhalt verschieben.")
+        names = [r["filename"] for r in conn.execute("SELECT filename FROM photos WHERE location_id = ?", (loc_id,))]
+        conn.execute("DELETE FROM locations WHERE id = ?", (loc_id,))
+    for n in names:
+        images.delete_photo(db.PHOTO_DIR, n)
+
+
+# --- Gegenstände
+
+@app.get("/api/items")
+def list_items(
+    q: str = "",
+    tag: str = "",
+    location: int | None = None,
+    low_stock: bool = False,
+    lent: bool = False,
+    limit: int = 50,
+    offset: int = 0,
+    conn=Depends(get_db),
+):
+    locs = load_locations(conn)
+    where, params = [], []
+    for term in q.split():
+        if len(term) >= 3:
+            where.append("items.id IN (SELECT rowid FROM items_fts WHERE items_fts MATCH ?)")
+            params.append('"' + term.replace('"', '""') + '"')
+        else:
+            where.append("(items.name LIKE ? OR items.barcode = ?)")
+            params += [f"%{term}%", term]
+    if tag:
+        where.append(
+            "items.id IN (SELECT it.item_id FROM item_tags it JOIN tags t ON t.id = it.tag_id "
+            "WHERE t.name = ?)"
+        )
+        params.append(tag)
+    if location is not None:
+        sub = subtree_ids(locs, location)
+        where.append(f"items.location_id IN ({','.join('?' * len(sub))})")
+        params += list(sub)
+    if low_stock:
+        where.append("quantity IS NOT NULL AND min_quantity IS NOT NULL AND quantity < min_quantity")
+    if lent:
+        where.append("lent_to <> ''")
+    sql_where = ("WHERE " + " AND ".join(where)) if where else ""
+    total = conn.execute(f"SELECT COUNT(*) FROM items {sql_where}", params).fetchone()[0]
+    order = "name COLLATE NOCASE" if (q or tag or location or low_stock or lent) else "updated_at DESC"
+    rows = conn.execute(
+        f"SELECT * FROM items {sql_where} ORDER BY {order} LIMIT ? OFFSET ?",
+        params + [max(1, min(limit, 200)), max(0, offset)],
+    ).fetchall()
+    return {"total": total, "items": [item_summary(conn, r, locs) for r in rows]}
+
+
+@app.post("/api/items", status_code=201)
+def create_item(data: ItemIn, request: Request, conn=Depends(get_db)):
+    user = current_user(request)
+    now = time.time()
+    with tx(conn):
+        if data.location_id is not None and not conn.execute(
+            "SELECT 1 FROM locations WHERE id = ?", (data.location_id,)
+        ).fetchone():
+            raise HTTPException(404, "Ort nicht gefunden")
+        values = data.model_dump(include=set(ITEM_FIELDS))
+        values["name"] = values["name"].strip()
+        values["lent_at"] = now if data.lent_to else None
+        cols = list(values) + ["code", "created_by", "updated_by", "created_at", "updated_at"]
+        cur = conn.execute(
+            f"INSERT INTO items ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
+            list(values.values()) + [unique_code(conn, "items", "G"), user, user, now, now],
+        )
+        item_id = cur.lastrowid
+        set_tags(conn, item_id, data.tags)
+        reindex_item(conn, item_id)
+        log(conn, item_id, user, "angelegt", path_text(load_locations(conn), data.location_id))
+    return get_item(item_id, conn)
+
+
+@app.get("/api/items/{item_id}")
+def get_item(item_id: int, conn=Depends(get_db)):
+    row = conn.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "Gegenstand nicht gefunden")
+    locs = load_locations(conn)
+    result = dict(row)
+    result["tags"] = item_tags(conn, item_id)
+    result["location_path"] = location_path(locs, row["location_id"])
+    result["photos"] = [
+        {"id": p["id"], "kind": p["kind"]}
+        for p in conn.execute(
+            "SELECT id, kind FROM photos WHERE item_id = ? ORDER BY position, id", (item_id,)
+        )
+    ]
+    result["history"] = [
+        dict(h)
+        for h in conn.execute(
+            "SELECT user, action, detail, at FROM history WHERE item_id = ? ORDER BY at DESC, id DESC LIMIT 30",
+            (item_id,),
+        )
+    ]
+    return result
+
+
+@app.patch("/api/items/{item_id}")
+def update_item(item_id: int, data: dict, request: Request, conn=Depends(get_db)):
+    user = current_user(request)
+    unknown = set(data) - set(ItemIn.model_fields)
+    if unknown:
+        raise HTTPException(400, f"Unbekannte Felder: {', '.join(sorted(unknown))}")
+    with tx(conn):
+        old = conn.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
+        if old is None:
+            raise HTTPException(404, "Gegenstand nicht gefunden")
+        merged = {k: old[k] for k in ITEM_FIELDS}
+        merged["tags"] = item_tags(conn, item_id)
+        merged.update(data)
+        try:
+            new = ItemIn(**merged)
+        except ValidationError as exc:
+            raise HTTPException(422, exc.errors(include_url=False, include_context=False)) from exc
+        locs = load_locations(conn)
+        if new.location_id is not None and new.location_id not in locs:
+            raise HTTPException(404, "Ort nicht gefunden")
+        values = new.model_dump(include=set(ITEM_FIELDS))
+        values["name"] = values["name"].strip()
+        values["lent_at"] = old["lent_at"]
+        if new.lent_to != old["lent_to"]:
+            values["lent_at"] = time.time() if new.lent_to else None
+        values.update(updated_by=user, updated_at=time.time())
+        conn.execute(
+            f"UPDATE items SET {', '.join(f'{k} = ?' for k in values)} WHERE id = ?",
+            list(values.values()) + [item_id],
+        )
+        if "tags" in data:
+            set_tags(conn, item_id, new.tags)
+        reindex_item(conn, item_id, locs)
+        if new.location_id != old["location_id"]:
+            log(conn, item_id, user, "verschoben",
+                f"{path_text(locs, old['location_id']) or '–'} → {path_text(locs, new.location_id) or '–'}")
+        if new.lent_to != old["lent_to"]:
+            log(conn, item_id, user, "verliehen" if new.lent_to else "zurück",
+                new.lent_to or old["lent_to"])
+        if new.quantity != old["quantity"]:
+            log(conn, item_id, user, "Menge", f"{old['quantity']} → {new.quantity}")
+        changed = [k for k in ("name", "description", "notes", "barcode") if values[k] != old[k]]
+        if changed or "tags" in data:
+            log(conn, item_id, user, "bearbeitet")
+    return get_item(item_id, conn)
+
+
+@app.post("/api/items/{item_id}/quantity")
+def change_quantity(item_id: int, data: QuantityIn, request: Request, conn=Depends(get_db)):
+    user = current_user(request)
+    with tx(conn):
+        row = conn.execute("SELECT quantity FROM items WHERE id = ?", (item_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Gegenstand nicht gefunden")
+        old = row["quantity"] or 0
+        new = data.set if data.set is not None else max(0, old + (data.delta or 0))
+        conn.execute(
+            "UPDATE items SET quantity = ?, updated_by = ?, updated_at = ? WHERE id = ?",
+            (new, user, time.time(), item_id),
+        )
+        log(conn, item_id, user, "Menge", f"{row['quantity']} → {new}")
+    return {"quantity": new}
+
+
+@app.delete("/api/items/{item_id}", status_code=204)
+def delete_item(item_id: int, conn=Depends(get_db)):
+    with tx(conn):
+        if not conn.execute("SELECT 1 FROM items WHERE id = ?", (item_id,)).fetchone():
+            raise HTTPException(404, "Gegenstand nicht gefunden")
+        names = [r["filename"] for r in conn.execute("SELECT filename FROM photos WHERE item_id = ?", (item_id,))]
+        conn.execute("DELETE FROM items_fts WHERE rowid = ?", (item_id,))
+        conn.execute("DELETE FROM items WHERE id = ?", (item_id,))
+    for n in names:
+        images.delete_photo(db.PHOTO_DIR, n)
+
+
+# --- Fotos
+
+@app.post("/api/items/{item_id}/photos", status_code=201)
+async def upload_photo(item_id: int, request: Request, file: UploadFile = File(...),
+                       kind: str = "photo", conn=Depends(get_db)):
+    if kind not in ("photo", "receipt"):
+        raise HTTPException(400, "Unbekannte Fotoart")
+    if not conn.execute("SELECT 1 FROM items WHERE id = ?", (item_id,)).fetchone():
+        raise HTTPException(404, "Gegenstand nicht gefunden")
+    data = await file.read(MAX_UPLOAD + 1)
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "Das Foto ist zu groß (max. 25 MB)")
+    try:
+        name = images.save_photo(data, db.PHOTO_DIR)
+    except images.InvalidImage as exc:
+        raise HTTPException(400, str(exc)) from exc
+    with tx(conn):
+        pos = conn.execute(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM photos WHERE item_id = ?", (item_id,)
+        ).fetchone()[0]
+        cur = conn.execute(
+            "INSERT INTO photos (item_id, filename, kind, position, created_at) VALUES (?, ?, ?, ?, ?)",
+            (item_id, name, kind, pos, time.time()),
+        )
+        log(conn, item_id, current_user(request), "Foto hinzugefügt" if kind == "photo" else "Beleg hinzugefügt")
+    return {"id": cur.lastrowid, "kind": kind}
+
+
+@app.get("/api/photos/{photo_id}")
+def get_photo(photo_id: int, thumb: bool = False, conn=Depends(get_db)):
+    row = conn.execute("SELECT filename FROM photos WHERE id = ?", (photo_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "Foto nicht gefunden")
+    path = images.photo_path(db.PHOTO_DIR, row["filename"], thumb)
+    if not path.exists():
+        raise HTTPException(404, "Fotodatei fehlt")
+    return FileResponse(path, media_type="image/jpeg",
+                        headers={"Cache-Control": "private, max-age=31536000, immutable"})
+
+
+@app.post("/api/photos/{photo_id}/cover")
+def make_cover(photo_id: int, conn=Depends(get_db)):
+    with tx(conn):
+        row = conn.execute("SELECT item_id FROM photos WHERE id = ?", (photo_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Foto nicht gefunden")
+        conn.execute("UPDATE photos SET position = position + 1 WHERE item_id = ?", (row["item_id"],))
+        conn.execute("UPDATE photos SET position = 0 WHERE id = ?", (photo_id,))
+    return {"ok": True}
+
+
+@app.delete("/api/photos/{photo_id}", status_code=204)
+def delete_photo(photo_id: int, conn=Depends(get_db)):
+    with tx(conn):
+        row = conn.execute("SELECT filename FROM photos WHERE id = ?", (photo_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Foto nicht gefunden")
+        conn.execute("DELETE FROM photos WHERE id = ?", (photo_id,))
+    images.delete_photo(db.PHOTO_DIR, row["filename"])
+
+
+# --- Tags
+
+@app.get("/api/tags")
+def list_tags(conn=Depends(get_db)):
+    return [
+        dict(r)
+        for r in conn.execute(
+            "SELECT t.id, t.name, t.color, COUNT(it.item_id) AS item_count FROM tags t "
+            "LEFT JOIN item_tags it ON it.tag_id = t.id GROUP BY t.id ORDER BY t.name COLLATE NOCASE"
+        )
+    ]
+
+
+@app.patch("/api/tags/{tag_id}")
+def update_tag(tag_id: int, data: TagPatch, conn=Depends(get_db)):
+    with tx(conn):
+        if not conn.execute("SELECT 1 FROM tags WHERE id = ?", (tag_id,)).fetchone():
+            raise HTTPException(404, "Tag nicht gefunden")
+        if data.name is not None:
+            clash = conn.execute(
+                "SELECT id FROM tags WHERE name = ? AND id <> ?", (data.name.strip(), tag_id)
+            ).fetchone()
+            if clash:  # gleichnamiger Tag existiert -> zusammenführen
+                conn.execute(
+                    "INSERT OR IGNORE INTO item_tags (item_id, tag_id) "
+                    "SELECT item_id, ? FROM item_tags WHERE tag_id = ?", (clash["id"], tag_id))
+                conn.execute("DELETE FROM tags WHERE id = ?", (tag_id,))
+                tag_id = clash["id"]
+            else:
+                conn.execute("UPDATE tags SET name = ? WHERE id = ?", (data.name.strip(), tag_id))
+        if data.color is not None:
+            conn.execute("UPDATE tags SET color = ? WHERE id = ?", (data.color, tag_id))
+        locs = load_locations(conn)
+        for r in conn.execute("SELECT item_id FROM item_tags WHERE tag_id = ?", (tag_id,)).fetchall():
+            reindex_item(conn, r["item_id"], locs)
+    return {"id": tag_id}
+
+
+@app.delete("/api/tags/{tag_id}", status_code=204)
+def delete_tag(tag_id: int, conn=Depends(get_db)):
+    with tx(conn):
+        ids = [r["item_id"] for r in conn.execute("SELECT item_id FROM item_tags WHERE tag_id = ?", (tag_id,))]
+        conn.execute("DELETE FROM tags WHERE id = ?", (tag_id,))
+        locs = load_locations(conn)
+        for i in ids:
+            reindex_item(conn, i, locs)
+
+
+# --- Oberfläche
+
+@app.get("/")
+def index():
+    return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

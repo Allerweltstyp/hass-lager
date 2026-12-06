@@ -1,0 +1,4 @@
+# Offizielles, mehrarchitektur-fähiges Python-Image (HA Green = aarch64)
+build_from:
+  aarch64: python:3.13-alpine
+  amd64: python:3.13-alpine

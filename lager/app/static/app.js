@@ -1,0 +1,551 @@
+"use strict";
+// Lager – Oberfläche. Bewusst ohne Framework/Build-Schritt: weniger Abhängigkeiten, weniger Pflege.
+
+const $view = document.getElementById("view");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+async function api(path, opts = {}) {
+  const init = { ...opts, headers: { ...(opts.headers || {}) } };
+  if (opts.json !== undefined) {
+    init.body = JSON.stringify(opts.json);
+    init.headers["Content-Type"] = "application/json";
+  }
+  const res = await fetch("api/" + path, init); // relativ -> funktioniert hinter HA-Ingress
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const d = data.detail;
+    throw new Error(typeof d === "string" ? d : "Fehler " + res.status);
+  }
+  return data;
+}
+
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+}
+
+const photoUrl = (id, thumb) => `api/photos/${id}${thumb ? "?thumb=true" : ""}`;
+const fmtDate = (ts) => ts ? new Date(ts * 1000).toLocaleDateString("de-DE") : "";
+const fmtDateTime = (ts) => new Date(ts * 1000).toLocaleString("de-DE",
+  { dateStyle: "short", timeStyle: "short" });
+
+function qtyBadge(it) {
+  if (it.quantity === null || it.quantity === undefined) return "";
+  const low = it.min_quantity !== null && it.quantity < it.min_quantity;
+  return `<span class="badge ${low ? "low" : ""}">${it.quantity}${it.unit ? " " + esc(it.unit) : "×"}</span>`;
+}
+
+function itemRow(it) {
+  const img = it.photo_id
+    ? `<img class="thumb" loading="lazy" src="${photoUrl(it.photo_id, true)}" alt="">`
+    : `<span class="thumb">▢</span>`;
+  const sub = [it.location || "ohne Ort", it.lent_to ? "verliehen an " + it.lent_to : ""]
+    .filter(Boolean).map(esc).join(" · ");
+  return `<li><a class="row" href="#/item/${it.id}">${img}
+    <span class="main"><div class="title">${esc(it.name)}</div><div class="sub">${sub}</div></span>
+    ${qtyBadge(it)}</a></li>`;
+}
+
+function crumbs(path, linkLast = false) {
+  const parts = [`<a href="#/loc">Orte</a>`];
+  path.forEach((p, i) => parts.push(i < path.length - 1 || linkLast
+    ? `<a href="#/loc/${p.id}">${esc(p.name)}</a>` : `<span>${esc(p.name)}</span>`));
+  return `<nav class="crumbs">${parts.join("<span>›</span>")}</nav>`;
+}
+
+// Eigene Dialoge statt prompt()/confirm(): die funktionieren nicht zuverlässig in der HA-App.
+function ask({ title, text = "", input = false, value = "", placeholder = "", buttons }) {
+  return new Promise((resolve) => {
+    const dlg = document.getElementById("ask");
+    dlg.innerHTML = `<form method="dialog" class="ask"><h3>${esc(title)}</h3>
+      ${text ? `<p class="muted">${esc(text)}</p>` : ""}
+      ${input ? `<input id="ask-in" value="${esc(value)}" placeholder="${esc(placeholder)}" autocomplete="off">` : ""}
+      <div class="actions end">${buttons.map((b, i) =>
+        `<button class="btn ${b.cls || ""}" value="${i}">${esc(b.label)}</button>`).join("")}</div></form>`;
+    const field = dlg.querySelector("#ask-in");
+    dlg.onclose = () => {
+      const b = buttons[Number(dlg.returnValue)];
+      resolve(b && b.value !== undefined ? (input && b.value === true ? field.value : b.value) : null);
+    };
+    dlg.returnValue = "";
+    dlg.showModal();
+    if (field) { field.focus(); field.select(); }
+    if (field) field.onkeydown = (e) => {
+      if (e.key === "Enter") { e.preventDefault(); dlg.close(String(buttons.findIndex((b) => b.value === true))); }
+    };
+  });
+}
+const confirmDlg = (title, text, okLabel = "Löschen") =>
+  ask({ title, text, buttons: [{ label: "Abbrechen", cls: "ghost", value: false }, { label: okLabel, cls: "danger", value: true }] });
+const promptDlg = (title, value = "", placeholder = "") =>
+  ask({ title, input: true, value, placeholder, buttons: [{ label: "Abbrechen", cls: "ghost" }, { label: "OK", value: true }] });
+
+function subtree(all, rootId) {
+  const ids = new Set([rootId]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const l of all) if (l.parent_id !== null && ids.has(l.parent_id) && !ids.has(l.id)) { ids.add(l.id); grew = true; }
+  }
+  return ids;
+}
+
+// ---------------------------------------------------------------- Ort-Auswahl (Dialog)
+
+let locCache = null;
+async function locations(force = false) {
+  if (!locCache || force) locCache = await api("locations");
+  return locCache;
+}
+
+function pickLocation({ allowNone = true, exclude = null } = {}) {
+  return new Promise(async (resolve) => {
+    const dlg = document.getElementById("picker");
+    const input = document.getElementById("picker-q");
+    const list = document.getElementById("picker-list");
+    const everything = await locations(true);
+    const skip = exclude === null ? new Set() : subtree(everything, exclude);
+    const all = everything.filter((l) => !skip.has(l.id));
+    const render = () => {
+      const q = input.value.trim().toLowerCase();
+      const hits = all.filter((l) => l.path.toLowerCase().includes(q)).slice(0, 200);
+      list.innerHTML =
+        (allowNone && !q ? `<li><button class="row picker-btn" value="none">— kein Ort —</button></li>` : "") +
+        hits.map((l) => `<li><button class="row picker-btn" value="${l.id}">${esc(l.path)}</button></li>`).join("") +
+        (q ? `<li><button class="row picker-btn" value="new">＋ Neuer Ort „${esc(input.value.trim())}“</button></li>` : "");
+    };
+    let result;
+    list.onclick = (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      e.preventDefault();
+      result = b.value;
+      dlg.close();
+    };
+    dlg.onclose = async () => {
+      if (result === "none") return resolve({ id: null, path: "" });
+      if (result === "new") {
+        const parentHint = await pickParentForNew(input.value.trim());
+        return resolve(parentHint);
+      }
+      const loc = all.find((l) => String(l.id) === result);
+      resolve(loc ? { id: loc.id, path: loc.path } : undefined);
+    };
+    input.value = "";
+    input.oninput = render;
+    render();
+    dlg.showModal();
+    input.focus();
+  });
+}
+
+async function pickParentForNew(name) {
+  if (!name) return undefined;
+  const where = await ask({ title: `Neuer Ort „${name}“`, text: "Wo soll der Ort liegen?", buttons: [
+    { label: "Abbrechen", cls: "ghost" }, { label: "In anderem Ort…", cls: "soft", value: "in" },
+    { label: "Oberste Ebene", value: "top" }] });
+  if (!where) return undefined;
+  let parent = null;
+  if (where === "in") {
+    const p = await pickLocation({ allowNone: false });
+    if (!p) return undefined;
+    parent = p.id;
+  }
+  const loc = await api("locations", { method: "POST", json: { name, parent_id: parent } });
+  locCache = null;
+  return { id: loc.id, path: loc.path.map((p) => p.name).join(" › ") };
+}
+
+// ---------------------------------------------------------------- Ansichten
+
+async function viewSearch(params) {
+  const q = params.get("q") || "";
+  const tag = params.get("tag") || "";
+  const filter = params.get("filter") || "";
+  $view.innerHTML = `
+    <div class="search"><input id="q" type="search" placeholder="Was suchst du?" value="${esc(q)}"
+      autocomplete="off" enterkeyhint="search"></div>
+    <div id="filters" class="chips"></div>
+    <div id="results"></div>`;
+  const input = document.getElementById("q");
+  const stats = await api("stats");
+  const filters = document.getElementById("filters");
+  const chips = [];
+  if (tag) chips.push(`<button class="chip" data-clear="tag">#${esc(tag)} <span class="x">✕</span></button>`);
+  if (filter === "lent") chips.push(`<button class="chip warn" data-clear="filter">Verliehen <span class="x">✕</span></button>`);
+  else if (filter === "low") chips.push(`<button class="chip warn" data-clear="filter">Nachkaufen <span class="x">✕</span></button>`);
+  else {
+    if (stats.lent) chips.push(`<a class="chip warn" href="#/?filter=lent">${stats.lent} verliehen</a>`);
+    if (stats.low_stock) chips.push(`<a class="chip warn" href="#/?filter=low">${stats.low_stock} nachkaufen</a>`);
+  }
+  filters.innerHTML = chips.join("");
+  filters.onclick = (e) => {
+    const c = e.target.closest("[data-clear]");
+    if (!c) return;
+    params.delete(c.dataset.clear);
+    location.hash = "#/?" + params.toString();
+  };
+
+  let seq = 0;
+  const run = async () => {
+    const my = ++seq;
+    const qs = new URLSearchParams({ q: input.value.trim(), limit: 100 });
+    if (tag) qs.set("tag", tag);
+    if (filter === "lent") qs.set("lent", "true");
+    if (filter === "low") qs.set("low_stock", "true");
+    const data = await api("items?" + qs);
+    if (my !== seq) return;
+    const searching = input.value.trim() || tag || filter;
+    const box = document.getElementById("results");
+    if (!data.total) {
+      box.innerHTML = stats.items === 0
+        ? `<div class="empty">Noch nichts erfasst.<br><br><a class="btn" href="#/loc">Orte anlegen</a>
+             <a class="btn soft" href="#/new">Gegenstand erfassen</a></div>`
+        : `<div class="empty">Nichts gefunden.</div>`;
+      return;
+    }
+    box.innerHTML = `<h2>${searching ? data.total + " Treffer" : "Zuletzt geändert"}</h2>
+      <ul class="list">${data.items.map(itemRow).join("")}</ul>`;
+  };
+  let timer;
+  input.oninput = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const p = new URLSearchParams(params);
+      input.value.trim() ? p.set("q", input.value.trim()) : p.delete("q");
+      history.replaceState(null, "", "#/?" + p.toString());
+      run();
+    }, 200);
+  };
+  await run();
+  if (!q && !tag && !filter && matchMedia("(pointer:fine)").matches) input.focus();
+}
+
+async function viewLocation(id) {
+  if (id === null) {
+    const all = await locations(true);
+    const top = all.filter((l) => l.parent_id === null);
+    const counts = (lid) => all.filter((l) => l.parent_id === lid).length;
+    $view.innerHTML = `<h1>Orte</h1>
+      ${top.length ? `<ul class="list">${top.map((l) => `<li><a class="row" href="#/loc/${l.id}">
+        <span class="thumb">⌂</span><span class="main"><div class="title">${esc(l.name)}</div>
+        <div class="sub">${counts(l.id)} Unterorte · ${l.item_count} Gegenstände direkt</div></span>
+        <span class="chev">›</span></a></li>`).join("")}</ul>`
+        : `<div class="empty">Lege zuerst einen Ort an, z. B. „Haus“, „Keller“ oder „Garage“.</div>`}
+      <div class="actions"><button class="btn" id="add-loc">＋ Ort anlegen</button></div>`;
+    document.getElementById("add-loc").onclick = () => addLocation(null);
+    return;
+  }
+  const loc = await api("locations/" + id);
+  $view.innerHTML = `${crumbs(loc.path)}
+    <h1>${esc(loc.name)}</h1>
+    ${loc.description ? `<p class="muted">${esc(loc.description)}</p>` : ""}
+    <p class="small muted">${loc.total_items} Gegenstände insgesamt · Code ${esc(loc.code)}</p>
+    <div class="actions">
+      <a class="btn" href="#/new?loc=${loc.id}">＋ Gegenstand</a>
+      <button class="btn soft" id="add-sub">＋ Unterort</button>
+      <button class="btn ghost" id="edit-loc">Bearbeiten</button>
+    </div>
+    ${loc.children.length ? `<h2>Unterorte</h2><ul class="list">${loc.children.map((c) => `
+      <li><a class="row" href="#/loc/${c.id}"><span class="thumb">⌂</span><span class="main">
+      <div class="title">${esc(c.name)}</div><div class="sub">${c.child_count ? c.child_count + " Unterorte · " : ""}${c.item_count} Gegenstände</div>
+      </span><span class="chev">›</span></a></li>`).join("")}</ul>` : ""}
+    ${loc.items.length ? `<h2>Gegenstände</h2><ul class="list">${loc.items.map(itemRow).join("")}</ul>` : ""}
+    ${loc.total_items > loc.items.length ? `<div class="actions"><a class="btn ghost"
+      href="#/locitems/${loc.id}">Alle ${loc.total_items} Gegenstände inkl. Unterorte</a></div>` : ""}`;
+  document.getElementById("add-sub").onclick = () => addLocation(loc.id);
+  document.getElementById("edit-loc").onclick = () => editLocation(loc);
+}
+
+async function viewLocationItems(id) {
+  const [loc, data] = await Promise.all([api("locations/" + id), api(`items?location=${id}&limit=200`)]);
+  $view.innerHTML = `${crumbs(loc.path, true)}<h1>Alles in ${esc(loc.name)}</h1>
+    <ul class="list">${data.items.map(itemRow).join("")}</ul>
+    ${data.total > data.items.length ? `<p class="muted small">Erste 200 von ${data.total}. Nutze die Suche zum Eingrenzen.</p>` : ""}`;
+}
+
+async function addLocation(parentId) {
+  const name = await promptDlg(parentId ? "Neuer Unterort" : "Neuer Ort",
+    "", parentId ? "z. B. Regal 2, Fach 3, Kiste Elektro" : "z. B. Haus, Keller, Garage");
+  if (!name || !name.trim()) return;
+  try {
+    const loc = await api("locations", { method: "POST", json: { name: name.trim(), parent_id: parentId } });
+    locCache = null;
+    location.hash = "#/loc/" + loc.id;
+  } catch (e) { toast(e.message); }
+}
+
+async function editLocation(loc) {
+  const choice = await ask({ title: loc.name, buttons: [
+    { label: "Umbenennen", cls: "soft", value: "1" }, { label: "Verschieben", cls: "soft", value: "2" },
+    { label: "Beschreibung", cls: "soft", value: "3" }, { label: "Löschen", cls: "danger", value: "4" },
+    { label: "Abbrechen", cls: "ghost" }] });
+  try {
+    if (choice === "1") {
+      const name = await promptDlg("Neuer Name", loc.name);
+      if (name && name.trim()) await api("locations/" + loc.id, { method: "PATCH", json: { name: name.trim() } });
+    } else if (choice === "2") {
+      const target = await pickLocation({ allowNone: true, exclude: loc.id });
+      if (target === undefined) return;
+      await api("locations/" + loc.id, { method: "PATCH", json: { move: true, parent_id: target.id } });
+    } else if (choice === "3") {
+      const d = await promptDlg("Beschreibung", loc.description);
+      if (d !== null) await api("locations/" + loc.id, { method: "PATCH", json: { description: d } });
+    } else if (choice === "4") {
+      if (!await confirmDlg(`„${loc.name}“ löschen?`, "Nur leere Orte können gelöscht werden.")) return;
+      await api("locations/" + loc.id, { method: "DELETE" });
+      locCache = null;
+      location.hash = loc.parent_id ? "#/loc/" + loc.parent_id : "#/loc";
+      return;
+    } else return;
+    locCache = null;
+    route();
+  } catch (e) { toast(e.message); }
+}
+
+async function viewItem(id) {
+  const it = await api("items/" + id);
+  const photos = it.photos.map((p) =>
+    `<a href="${photoUrl(p.id)}" target="_blank"><img src="${photoUrl(p.id)}" loading="lazy"
+      class="${p.kind === "receipt" ? "receipt" : ""}" alt="${p.kind === "receipt" ? "Beleg" : "Foto"}"></a>`).join("");
+  const facts = [
+    ["Barcode", it.barcode], ["Kaufdatum", it.purchase_date && new Date(it.purchase_date).toLocaleDateString("de-DE")],
+    ["Preis", it.price !== null && it.price !== undefined ? it.price.toLocaleString("de-DE", { style: "currency", currency: "EUR" }) : ""],
+    ["Garantie bis", it.warranty_until && new Date(it.warranty_until).toLocaleDateString("de-DE")],
+    ["Verliehen an", it.lent_to && `${it.lent_to} (seit ${fmtDate(it.lent_at)})`],
+    ["Code", it.code],
+  ].filter(([, v]) => v);
+  $view.innerHTML = `
+    ${it.location_path.length ? crumbs(it.location_path, true) : `<div class="crumbs">ohne Ort</div>`}
+    <h1>${esc(it.name)}</h1>
+    ${it.tags.length ? `<div class="chips">${it.tags.map((t) => `<a class="chip" href="#/?tag=${encodeURIComponent(t)}">#${esc(t)}</a>`).join("")}</div>` : ""}
+    ${photos ? `<div class="gallery">${photos}</div>` : ""}
+    <div class="actions">
+      <label class="btn soft">📷 Foto<input type="file" accept="image/*" id="add-photo" hidden multiple></label>
+      <button class="btn soft" id="move">Verschieben</button>
+      <a class="btn ghost" href="#/item/${it.id}/edit">Bearbeiten</a>
+    </div>
+    ${it.quantity !== null ? `<div class="card qty"><button class="btn soft" data-d="-1" aria-label="weniger">−</button>
+      <span class="n" id="qty">${it.quantity}</span><button class="btn soft" data-d="1" aria-label="mehr">+</button>
+      <span class="muted">${esc(it.unit)}${it.min_quantity !== null ? ` · Mindestbestand ${it.min_quantity}` : ""}</span></div>` : ""}
+    ${it.description ? `<div class="card">${esc(it.description).replace(/\n/g, "<br>")}</div>` : ""}
+    ${facts.length ? `<div class="card"><dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>` : ""}
+    ${it.notes ? `<div class="card"><div class="muted small">Notizen</div>${esc(it.notes).replace(/\n/g, "<br>")}</div>` : ""}
+    ${it.photos.length ? `<details><summary>Fotos verwalten</summary><ul class="list">${it.photos.map((p, i) => `
+      <li class="row"><img class="thumb" src="${photoUrl(p.id, true)}" alt=""><span class="main">${p.kind === "receipt" ? "Beleg" : "Foto"} ${i + 1}</span>
+      ${i ? `<button class="btn ghost" data-cover="${p.id}">Als Titelbild</button>` : ""}
+      <button class="btn danger" data-delphoto="${p.id}">Löschen</button></li>`).join("")}</ul>
+      <div class="actions"><label class="btn soft">🧾 Beleg hinzufügen<input type="file" accept="image/*" id="add-receipt" hidden></label></div>
+      </details>` : `<div class="actions"><label class="btn ghost">🧾 Beleg hinzufügen<input type="file" accept="image/*" id="add-receipt" hidden></label></div>`}
+    <h2>Verlauf</h2>
+    <ul class="list">${it.history.map((h) => `<li class="row"><span class="main"><div>${esc(h.action)}${h.detail ? ": " + esc(h.detail) : ""}</div>
+      <div class="sub">${esc(h.user)} · ${fmtDateTime(h.at)}</div></span></li>`).join("")}</ul>
+    <div class="actions end"><button class="btn danger" id="del">Gegenstand löschen</button></div>`;
+
+  const upload = async (files, kind) => {
+    for (const f of files) {
+      const fd = new FormData();
+      fd.append("file", f);
+      toast("Lade hoch…");
+      try { await api(`items/${id}/photos?kind=${kind}`, { method: "POST", body: fd }); }
+      catch (e) { toast(e.message); return; }
+    }
+    route();
+  };
+  document.getElementById("add-photo").onchange = (e) => upload(e.target.files, "photo");
+  document.getElementById("add-receipt").onchange = (e) => upload(e.target.files, "receipt");
+  document.getElementById("move").onclick = async () => {
+    const target = await pickLocation();
+    if (target === undefined) return;
+    await api("items/" + id, { method: "PATCH", json: { location_id: target.id } });
+    toast("Verschoben nach " + (target.path || "ohne Ort"));
+    route();
+  };
+  document.getElementById("del").onclick = async () => {
+    if (!await confirmDlg(`„${it.name}“ löschen?`, "Fotos und Verlauf werden ebenfalls gelöscht.")) return;
+    await api("items/" + id, { method: "DELETE" });
+    history.back();
+  };
+  $view.querySelectorAll("[data-d]").forEach((b) => b.onclick = async () => {
+    const r = await api(`items/${id}/quantity`, { method: "POST", json: { delta: Number(b.dataset.d) } });
+    document.getElementById("qty").textContent = r.quantity;
+  });
+  $view.querySelectorAll("[data-delphoto]").forEach((b) => b.onclick = async () => {
+    if (!await confirmDlg("Foto löschen?")) return;
+    await api("photos/" + b.dataset.delphoto, { method: "DELETE" });
+    route();
+  });
+  $view.querySelectorAll("[data-cover]").forEach((b) => b.onclick = async () => {
+    await api(`photos/${b.dataset.cover}/cover`, { method: "POST" });
+    route();
+  });
+}
+
+async function viewEdit(id, params) {
+  const isNew = id === null;
+  const it = isNew ? { name: "", description: "", notes: "", barcode: "", unit: "", tags: [], quantity: null,
+    min_quantity: null, purchase_date: "", price: null, warranty_until: "", lent_to: "", location_id: null } : await api("items/" + id);
+  let loc = { id: it.location_id, path: (it.location_path || []).map((p) => p.name).join(" › ") };
+  const presetLoc = params.get("loc");
+  if (isNew && presetLoc) {
+    const l = (await locations(true)).find((x) => String(x.id) === presetLoc);
+    if (l) loc = { id: l.id, path: l.path };
+  }
+  const allTags = await api("tags");
+  let tags = [...it.tags];
+  const counting = it.quantity !== null;
+  $view.innerHTML = `<h1>${isNew ? "Neuer Gegenstand" : "Bearbeiten"}</h1>
+    <form class="edit" id="f" autocomplete="off">
+      <label for="name">Name *</label><input id="name" required maxlength="300" value="${esc(it.name)}">
+      <label>Ort</label><button type="button" class="picker-btn" id="loc">${esc(loc.path) || "— Ort wählen —"}</button>
+      <label for="tagin">Tags</label>
+      <div class="chips" id="tagchips"></div>
+      <input id="tagin" list="taglist" placeholder="Tag eingeben und Enter / Komma" enterkeyhint="done">
+      <datalist id="taglist">${allTags.map((t) => `<option value="${esc(t.name)}">`).join("")}</datalist>
+      ${isNew ? `<label>Fotos</label><input type="file" id="photos" accept="image/*" multiple>` : ""}
+      <label><input type="checkbox" id="count" ${counting ? "checked" : ""} style="width:auto"> Menge zählen</label>
+      <div id="countbox" class="grid2" ${counting ? "" : "hidden"}>
+        <div><label for="quantity">Menge</label><input id="quantity" type="number" min="0" inputmode="numeric" value="${it.quantity ?? 1}"></div>
+        <div><label for="unit">Einheit</label><input id="unit" placeholder="Stück, m, Rollen…" value="${esc(it.unit)}"></div>
+        <div><label for="min_quantity">Mindestbestand</label><input id="min_quantity" type="number" min="0" inputmode="numeric" value="${it.min_quantity ?? ""}"></div>
+      </div>
+      <label for="description">Beschreibung</label><textarea id="description" rows="2">${esc(it.description)}</textarea>
+      <details ${it.barcode || it.purchase_date || it.price !== null || it.warranty_until || it.lent_to || it.notes ? "open" : ""}>
+        <summary>Weitere Angaben</summary>
+        <label for="barcode">Barcode / EAN</label><input id="barcode" inputmode="numeric" value="${esc(it.barcode)}">
+        <div class="grid2">
+          <div><label for="purchase_date">Kaufdatum</label><input id="purchase_date" type="date" value="${esc(it.purchase_date || "")}"></div>
+          <div><label for="price">Preis (€)</label><input id="price" type="number" step="0.01" min="0" inputmode="decimal" value="${it.price ?? ""}"></div>
+        </div>
+        <label for="warranty_until">Garantie bis</label><input id="warranty_until" type="date" value="${esc(it.warranty_until || "")}">
+        <label for="lent_to">Verliehen an</label><input id="lent_to" value="${esc(it.lent_to)}">
+        <label for="notes">Notizen</label><textarea id="notes" rows="3">${esc(it.notes)}</textarea>
+      </details>
+      <div class="actions end"><button type="button" class="btn ghost" id="cancel">Abbrechen</button>
+        <button class="btn" id="save">Speichern</button></div>
+      ${isNew ? `<div class="actions end"><button type="button" class="btn soft" id="save-next">Speichern & nächster am selben Ort</button></div>` : ""}
+    </form>`;
+
+  const $ = (x) => document.getElementById(x);
+  const renderTags = () => $("tagchips").innerHTML = tags.map((t, i) =>
+    `<button type="button" class="chip" data-i="${i}">#${esc(t)} <span class="x">✕</span></button>`).join("");
+  renderTags();
+  $("tagchips").onclick = (e) => { const b = e.target.closest("[data-i]"); if (b) { tags.splice(+b.dataset.i, 1); renderTags(); } };
+  const addTag = () => {
+    const parts = $("tagin").value.split(",").map((s) => s.trim()).filter(Boolean);
+    for (const p of parts) if (!tags.some((t) => t.toLowerCase() === p.toLowerCase())) tags.push(p);
+    $("tagin").value = "";
+    renderTags();
+  };
+  $("tagin").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); addTag(); } };
+  $("tagin").oninput = (e) => {
+    if (e.target.value.includes(",") || allTags.some((t) => t.name === e.target.value)) addTag();
+  };
+  $("count").onchange = (e) => $("countbox").hidden = !e.target.checked;
+  $("loc").onclick = async () => {
+    const r = await pickLocation();
+    if (r === undefined) return;
+    loc = r;
+    $("loc").textContent = loc.path || "— Ort wählen —";
+  };
+  $("cancel").onclick = () => history.back();
+
+  const num = (v) => v === "" ? null : Number(v);
+  let next = false;
+  if (isNew) $("save-next").onclick = () => { next = true; $("f").requestSubmit(); };
+  $("f").onsubmit = async (e) => {
+    e.preventDefault();
+    addTag();
+    const counted = $("count").checked;
+    const body = {
+      name: $("name").value.trim(), location_id: loc.id, tags,
+      description: $("description").value, notes: $("notes").value, barcode: $("barcode").value.trim(),
+      quantity: counted ? num($("quantity").value) ?? 0 : null,
+      unit: counted ? $("unit").value.trim() : "",
+      min_quantity: counted ? num($("min_quantity").value) : null,
+      purchase_date: $("purchase_date").value || null, price: num($("price").value),
+      warranty_until: $("warranty_until").value || null, lent_to: $("lent_to").value.trim(),
+    };
+    $("save").disabled = true;
+    try {
+      const saved = isNew ? await api("items", { method: "POST", json: body })
+        : await api("items/" + id, { method: "PATCH", json: body });
+      if (isNew) {
+        for (const f of $("photos").files) {
+          const fd = new FormData();
+          fd.append("file", f);
+          await api(`items/${saved.id}/photos`, { method: "POST", body: fd }).catch((err) => toast(err.message));
+        }
+      }
+      toast("Gespeichert");
+      if (next) {
+        location.hash = "#/new?loc=" + (loc.id ?? "") + "&t=" + Date.now();
+      } else if (isNew) {
+        history.replaceState(null, "", "#/item/" + saved.id);
+        route();
+      } else history.back();
+    } catch (err) {
+      toast(err.message);
+      $("save").disabled = false;
+    }
+  };
+  if (isNew) $("name").focus();
+}
+
+async function viewTags() {
+  const tags = await api("tags");
+  $view.innerHTML = `<h1>Tags</h1>
+    ${tags.length ? `<ul class="list">${tags.map((t) => `<li class="row">
+      <a class="main" href="#/?tag=${encodeURIComponent(t.name)}"><div class="title">#${esc(t.name)}</div>
+      <div class="sub">${t.item_count} Gegenstände</div></a>
+      <button class="btn ghost" data-rename="${t.id}" data-name="${esc(t.name)}">Umbenennen</button>
+      <button class="btn danger" data-del="${t.id}" data-name="${esc(t.name)}" aria-label="Löschen">✕</button></li>`).join("")}</ul>`
+      : `<div class="empty">Noch keine Tags. Tags vergibst du beim Erfassen eines Gegenstands.</div>`}`;
+  $view.onclick = async (e) => {
+    const r = e.target.closest("[data-rename]");
+    const d = e.target.closest("[data-del]");
+    try {
+      if (r) {
+        const name = await promptDlg("Tag umbenennen (gleicher Name wie ein anderer Tag = zusammenführen)", r.dataset.name);
+        if (name && name.trim()) { await api("tags/" + r.dataset.rename, { method: "PATCH", json: { name: name.trim() } }); route(); }
+      } else if (d) {
+        if (await confirmDlg(`Tag „${d.dataset.name}“ entfernen?`, "Der Tag wird von allen Gegenständen entfernt.")) { await api("tags/" + d.dataset.del, { method: "DELETE" }); route(); }
+      }
+    } catch (err) { toast(err.message); }
+  };
+}
+
+// ---------------------------------------------------------------- Router
+
+async function route() {
+  const hash = location.hash.slice(1) || "/";
+  const [path, query] = hash.split("?");
+  const params = new URLSearchParams(query || "");
+  const parts = path.split("/").filter(Boolean);
+  const tab = { loc: "loc", locitems: "loc", new: "new", tags: "tags" }[parts[0]] || "search";
+  document.querySelectorAll(".tabbar a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
+  $view.onclick = null;
+  try {
+    if (!parts.length) await viewSearch(params);
+    else if (parts[0] === "loc") await viewLocation(parts[1] ? Number(parts[1]) : null);
+    else if (parts[0] === "locitems") await viewLocationItems(Number(parts[1]));
+    else if (parts[0] === "item" && parts[2] === "edit") await viewEdit(Number(parts[1]), params);
+    else if (parts[0] === "item") await viewItem(Number(parts[1]));
+    else if (parts[0] === "new") await viewEdit(null, params);
+    else if (parts[0] === "tags") await viewTags();
+    else location.hash = "#/";
+  } catch (e) {
+    $view.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
+  if (!parts.length) return;
+  window.scrollTo(0, 0);
+}
+
+window.addEventListener("hashchange", route);
+route();

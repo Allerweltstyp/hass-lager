@@ -1,0 +1,33 @@
+# Lager – Inventar für zu Hause
+
+Home-Assistant-Add-on, um Gegenstände wiederzufinden: verschachtelte Orte
+(Haus › Keller › Regal 2 › Kiste), Tags, Fotos, Mengen und eine schnelle Suche.
+Läuft vollständig lokal auf dem Home-Assistant-Server und ist nur über die
+Home-Assistant-Anmeldung (Ingress) erreichbar.
+
+## Stand / Fahrplan
+
+- [x] **Phase 1 – Kern:** Orte, Gegenstände, Tags, Fotos & Belege, Mengen mit
+      Mindestbestand, Verleih, Volltextsuche, Verlauf, mobile Oberfläche
+- [ ] **Phase 2 – Scannen:** Barcode/QR-Scan mit der Handykamera, Produktdaten per EAN,
+      QR-Etiketten für A4-Bögen, Kisten-Modus
+- [ ] **Phase 3 – Home Assistant:** Assist („Wo ist …?“), Sensoren, Einkaufsliste,
+      Erinnerungen für Verleih und Garantie
+- [ ] **Phase 4 – Extras:** Foto-Erkennung per KI (mit Kostenlimit), NFC, Import/Export
+
+## Installation
+
+Siehe [lager/DOCS.md](lager/DOCS.md).
+
+## Entwicklung
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -r lager/requirements.txt pytest httpx
+pytest
+# lokal starten (ohne Home Assistant):
+cd lager && LAGER_DATA_DIR=/tmp/lager LAGER_TRUSTED='*' uvicorn app.main:app --port 8099
+```
+
+Datenbank-Änderungen nur als **neue** Einträge am Ende von `MIGRATIONS` in
+`lager/app/db.py`; vor jeder Migration wird automatisch ein Backup angelegt.

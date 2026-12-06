@@ -1,0 +1,27 @@
+name: Tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r lager/requirements.txt pytest httpx
+      - run: pytest -q
+      - run: node --check lager/app/static/app.js
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Image für HA Green (aarch64) und amd64 bauen
+        uses: docker/build-push-action@v6
+        with:
+          context: lager
+          platforms: linux/arm64,linux/amd64
+          push: false
