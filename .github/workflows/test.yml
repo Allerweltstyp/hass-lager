@@ -11,7 +11,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -r lager/requirements.txt pytest httpx pyyaml
-      - run: pytest -q
+      - run: pytest -q tests
       - run: node --check lager/app/static/app.js && node --check lager/app/static/scanner.js
   home-assistant:
     runs-on: ubuntu-latest

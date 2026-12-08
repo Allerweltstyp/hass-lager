@@ -24,7 +24,7 @@ Siehe [lager/DOCS.md](lager/DOCS.md).
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install -r lager/requirements.txt pytest httpx
-pytest
+pytest tests
 # Integration mit echtem Home Assistant testen:
 pip install pytest-homeassistant-custom-component hassil home-assistant-intents
 pytest -c tests_ha/pytest.ini tests_ha
