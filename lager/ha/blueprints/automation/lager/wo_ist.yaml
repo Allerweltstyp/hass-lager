@@ -1,0 +1,27 @@
+blueprint:
+  name: Lager – Wo ist …?
+  description: >-
+    Beantwortet Fragen an Assist wie „Wo ist der Akkuschrauber?“ oder „Wo finde ich
+    die Batterien?“ mit dem Lagerort aus dem Lager-Add-on.
+    Wird vom Lager-Add-on mitgeliefert und bei Updates überschrieben.
+  domain: automation
+  author: Lager-Add-on
+
+triggers:
+  - trigger: conversation
+    command:
+      - "wo (ist|sind) [der|die|das|mein|meine|meinen|unser|unsere] {suche}"
+      - "wo (finde|habe) ich [den|die|das|meinen|meine|mein] {suche} [hingelegt|hingetan|verstaut]"
+      - "wo (liegt|liegen|steht|stehen) [der|die|das|mein|meine|unser|unsere] {suche}"
+      - "(haben|hab) wir [noch] {suche}"
+
+conditions: []
+
+actions:
+  - action: lager.find
+    data:
+      query: "{{ trigger.slots.suche }}"
+    response_variable: lager
+  - set_conversation_response: "{{ lager.speech }}"
+
+mode: parallel

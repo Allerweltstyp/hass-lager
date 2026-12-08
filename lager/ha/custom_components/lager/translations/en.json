@@ -1,0 +1,95 @@
+{
+  "config": {
+    "step": {
+      "confirm": {
+        "title": "Lager",
+        "description": "The Lager add-on was found ({url}). Connect now?"
+      },
+      "manual": {
+        "title": "Connect Lager",
+        "description": "Enter the address and token of the Lager add-on.",
+        "data": {
+          "url": "Address",
+          "token": "Token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the Lager add-on. Is it running?",
+      "invalid_auth": "Invalid token."
+    },
+    "abort": {
+      "already_configured": "Lager is already configured.",
+      "single_instance_allowed": "Lager is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Lager options",
+        "data": {
+          "shopping_list": "Shopping list",
+          "lend_days": "Remind about lent items after",
+          "warranty_days": "Warn before warranty ends",
+          "persistent_notification": "Show reminders as Home Assistant notification",
+          "notify_service": "Also send to (notify service)"
+        },
+        "data_description": {
+          "shopping_list": "Items below their minimum stock are added to this list.",
+          "lend_days": "0 = off",
+          "warranty_days": "0 = off",
+          "notify_service": "e.g. notify.mobile_app_my_phone – leave empty if not wanted"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "items": {
+        "name": "Items"
+      },
+      "locations": {
+        "name": "Locations"
+      },
+      "lent": {
+        "name": "Lent out"
+      },
+      "low_stock": {
+        "name": "Restock"
+      },
+      "warranty": {
+        "name": "Warranty ending"
+      }
+    }
+  },
+  "services": {
+    "find": {
+      "name": "Search inventory",
+      "description": "Searches items and returns matches plus an Assist answer.",
+      "fields": {
+        "query": {
+          "name": "Query",
+          "description": "What to search for."
+        },
+        "limit": {
+          "name": "Limit",
+          "description": "Maximum number of matches."
+        }
+      }
+    },
+    "change_quantity": {
+      "name": "Change quantity",
+      "description": "Changes the quantity of a counted item (e.g. via NFC tag).",
+      "fields": {
+        "code": {
+          "name": "Code",
+          "description": "Lager code (G-…) or barcode."
+        },
+        "delta": {
+          "name": "Change",
+          "description": "e.g. -1 taken, +1 restocked."
+        }
+      }
+    }
+  }
+}

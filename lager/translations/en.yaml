@@ -2,3 +2,6 @@ configuration:
   barcode_lookup:
     name: Look up product data
     description: Fetch name and image for unknown barcodes from open product databases (only the barcode is sent).
+  install_integration:
+    name: Install Home Assistant integration
+    description: Copies the Lager integration and the Assist blueprint into the Home Assistant configuration.

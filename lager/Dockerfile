@@ -7,6 +7,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --only-binary=:all: -r requirements.txt
 
 COPY app ./app
+COPY ha ./ha
 
 ENV LAGER_DATA_DIR=/data \
     PYTHONUNBUFFERED=1 \

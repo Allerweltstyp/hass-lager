@@ -39,10 +39,52 @@ App-Einstellungen bleiben Admins vorbehalten.
 3. **Vorschau & Drucken** (am Computer Vorschau, am Handy Teilen-Menü) und mit „Tatsächliche Größe / 100 %“ drucken – am besten vom PC aus.
    Vorher einmal mit „Rahmen drucken“ auf Normalpapier testen.
 
+## Home Assistant: Sensoren, Assist, Einkaufsliste, Erinnerungen
+
+Das Add-on bringt eine kleine Home-Assistant-Integration mit und legt sie beim Start in
+`custom_components/lager` ab (abschaltbar in der Add-on-Konfiguration).
+
+1. Nach dem ersten Start bzw. einem Update des Add-ons **Home Assistant neu starten**
+   (Einstellungen → System → Neustart). Das Add-on-Protokoll weist darauf hin.
+2. **Einstellungen → Geräte & Dienste → Integration hinzufügen → „Lager“**. Das Add-on wird
+   automatisch gefunden – nur bestätigen.
+3. Unter **Lager → Konfigurieren** einstellen:
+   - **Einkaufsliste**, z. B. `todo.einkaufsliste`: Gegenstände unter Mindestbestand landen dort
+     automatisch (einmal pro Unterschreiten).
+   - **Erinnerung bei Verleih** nach X Tagen und **Garantie-Erinnerung** X Tage vorher
+     (täglich um 10 Uhr, jede Erinnerung nur einmal).
+   - Optional zusätzlich an einen **Benachrichtigungsdienst** wie `notify.mobile_app_mein_handy`.
+
+**Sensoren:** Gegenstände, Orte, Verliehen, Nachkaufen, Garantie läuft ab – die Listen stehen
+in den Attributen (`gegenstaende`) und lassen sich z. B. in einer Markdown-Karte anzeigen.
+
+**Dienste** (für Automationen/Skripte):
+- `lager.find` – Suche; liefert Treffer und einen fertigen Antworttext (`speech`).
+- `lager.change_quantity` – Menge ändern per Lager-Code oder Barcode, z. B. ein NFC-Tag an der
+  Batteriekiste: beim Scannen `delta: -1`.
+
+**Ereignis** `lager_reminder` – für eigene Benachrichtigungen (enthält `type`, `name`, `text`).
+
+### Assist: „Wo ist …?“
+
+**Einstellungen → Automationen & Szenen → Blueprints → „Lager – Wo ist …?“ → Automation
+erstellen → Speichern.** Danach versteht Assist (auch per Sprache) z. B.:
+
+- „Wo ist der Akkuschrauber?“ · „Wo sind die Batterien?“
+- „Wo finde ich die Heißklebepistole?“ · „Wo habe ich den Zollstock hingelegt?“
+- „Wo liegt das Ladekabel?“ · „Haben wir noch Glühbirnen?“
+
+Hinweis: Diese Sätze haben Vorrang vor den eingebauten Assist-Sätzen. „Wo ist Papa?“ würde
+also ebenfalls im Lager gesucht. Wer das nicht möchte, kann die Automation anpassen.
+
 ## Sicherheit & Daten
 
 - Kein offener Port: Zugriff ausschließlich über Home Assistant (Ingress, inkl. Anmeldung).
   Von unterwegs funktioniert es überall dort, wo du Home Assistant erreichst.
+  Die Integration spricht die App im internen Home-Assistant-Netz mit einem geheimen
+  Token an; der Token liegt nur in der App und in der (nicht öffentlichen) HA-Konfiguration.
+- Die App darf in die Home-Assistant-Konfiguration schreiben – ausschließlich, um
+  `custom_components/lager` und `blueprints/automation/lager` abzulegen.
 - Daten liegen in `/data` der App (Datenbank `lager.db` + Ordner `photos`) und sind
   in den normalen **Home-Assistant-Backups** enthalten. Tipp: Backups zusätzlich auf
   ein NAS legen (Einstellungen → System → Speicher → Netzwerkspeicher).

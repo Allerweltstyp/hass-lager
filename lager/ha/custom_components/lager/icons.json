@@ -1,0 +1,15 @@
+{
+  "entity": {
+    "sensor": {
+      "items": { "default": "mdi:package-variant-closed" },
+      "locations": { "default": "mdi:home-search-outline" },
+      "lent": { "default": "mdi:account-arrow-right-outline" },
+      "low_stock": { "default": "mdi:cart-arrow-down" },
+      "warranty": { "default": "mdi:shield-alert-outline" }
+    }
+  },
+  "services": {
+    "find": { "service": "mdi:archive-search-outline" },
+    "change_quantity": { "service": "mdi:plus-minus-variant" }
+  }
+}

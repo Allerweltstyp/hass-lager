@@ -10,9 +10,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install -r lager/requirements.txt pytest httpx
+      - run: pip install -r lager/requirements.txt pytest httpx pyyaml
       - run: pytest -q
       - run: node --check lager/app/static/app.js && node --check lager/app/static/scanner.js
+  home-assistant:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Home Assistant (Testumgebung) installieren
+        run: pip install pytest-homeassistant-custom-component==0.13.316 hassil==3.5.0 home-assistant-intents==2026.1.28
+      - run: pytest -c tests_ha/pytest.ini tests_ha -q -p no:cacheprovider
   build:
     runs-on: ubuntu-latest
     steps:

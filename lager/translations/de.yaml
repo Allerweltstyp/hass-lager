@@ -4,3 +4,8 @@ configuration:
     description: >-
       Bei unbekannten Barcodes Name und Bild aus offenen Produktdatenbanken holen
       (Open Food/Products/Beauty Facts, UPCitemdb). Dabei wird nur der Barcode übertragen.
+  install_integration:
+    name: Home-Assistant-Integration installieren
+    description: >-
+      Kopiert die Lager-Integration (Sensoren, Dienste, Einkaufsliste, Erinnerungen) und die
+      Assist-Vorlage „Wo ist …?“ in die Home-Assistant-Konfiguration.

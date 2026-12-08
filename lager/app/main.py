@@ -15,8 +15,12 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
-from . import db, images, labels, products, settings
+import datetime as dt
+import logging
 
+from . import db, hass, images, labels, products, settings
+
+log_ = logging.getLogger("lager")
 STATIC_DIR = Path(__file__).parent / "static"
 # Nur der Ingress-Proxy von Home Assistant darf zugreifen. "*" nur für Entwicklung/Tests.
 TRUSTED = {h.strip() for h in os.environ.get("LAGER_TRUSTED", "172.30.32.2").split(",")}
@@ -27,6 +31,13 @@ MAX_UPLOAD = 25 * 1024 * 1024
 @contextlib.asynccontextmanager
 async def lifespan(_app: FastAPI):
     db.init().close()
+    hass.api_token()
+    if settings.get()["install_integration"]:
+        try:
+            for step in hass.install():
+                log_.warning(step)
+        except OSError as exc:  # Add-on läuft trotzdem weiter
+            log_.error("Integration konnte nicht installiert werden: %s", exc)
     yield
 
 
@@ -36,7 +47,10 @@ app = FastAPI(title="Lager", docs_url=None, redoc_url=None, openapi_url=None, li
 @app.middleware("http")
 async def only_ingress(request: Request, call_next):
     client = request.client.host if request.client else ""
-    if "*" not in TRUSTED and client not in TRUSTED:
+    via_ingress = "*" in TRUSTED or client in TRUSTED
+    # Die Lager-Integration in Home Assistant greift direkt mit API-Token zu (nur /api/).
+    via_token = request.url.path.startswith("/api/") and hass.check_token(request.headers.get("Authorization"))
+    if not (via_ingress or via_token):
         return JSONResponse({"detail": "Zugriff nur über Home Assistant"}, status_code=403)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -157,6 +171,7 @@ def item_summary(conn, row, locs) -> dict:
     return {
         "id": row["id"],
         "name": row["name"],
+        "code": row["code"],
         "quantity": row["quantity"],
         "unit": row["unit"],
         "min_quantity": row["min_quantity"],
@@ -251,6 +266,40 @@ def stats(conn=Depends(get_db)):
             "SELECT COUNT(*) FROM items WHERE quantity IS NOT NULL "
             "AND min_quantity IS NOT NULL AND quantity < min_quantity"
         ),
+    }
+
+
+@app.get("/api/ha/summary")
+def ha_summary(warranty_days: int = 30, conn=Depends(get_db)):
+    """Kennzahlen und Listen für Sensoren, Einkaufsliste und Erinnerungen in Home Assistant."""
+    locs = load_locations(conn)
+    today = dt.date.today()
+    until = (today + dt.timedelta(days=max(0, warranty_days))).isoformat()
+
+    def rows(sql, params=()):
+        return conn.execute(sql, params).fetchall()
+
+    def base(r):
+        return {"id": r["id"], "name": r["name"], "code": r["code"], "location": path_text(locs, r["location_id"])}
+
+    return {
+        "items": conn.execute("SELECT COUNT(*) FROM items").fetchone()[0],
+        "locations": len(locs),
+        "tags": conn.execute("SELECT COUNT(*) FROM tags").fetchone()[0],
+        "lent": [
+            {**base(r), "lent_to": r["lent_to"], "lent_at": r["lent_at"]}
+            for r in rows("SELECT * FROM items WHERE lent_to <> '' ORDER BY lent_at")
+        ],
+        "low_stock": [
+            {**base(r), "quantity": r["quantity"], "min_quantity": r["min_quantity"], "unit": r["unit"]}
+            for r in rows("SELECT * FROM items WHERE quantity IS NOT NULL AND min_quantity IS NOT NULL "
+                          "AND quantity < min_quantity ORDER BY name COLLATE NOCASE")
+        ],
+        "warranty": [
+            {**base(r), "warranty_until": r["warranty_until"]}
+            for r in rows("SELECT * FROM items WHERE warranty_until >= ? AND warranty_until <= ? "
+                          "ORDER BY warranty_until", (today.isoformat(), until))
+        ],
     }
 
 

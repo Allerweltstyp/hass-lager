@@ -11,7 +11,7 @@ Home-Assistant-Anmeldung (Ingress) erreichbar.
       Mindestbestand, Verleih, Volltextsuche, Verlauf, mobile Oberfläche
 - [x] **Phase 2 – Scannen:** Barcode/QR-Scan mit der Handykamera, Produktdaten per EAN,
       QR-Etiketten für A4-Bögen, Kisten-Modus
-- [ ] **Phase 3 – Home Assistant:** Assist („Wo ist …?“), Sensoren, Einkaufsliste,
+- [x] **Phase 3 – Home Assistant:** Assist („Wo ist …?“), Sensoren, Einkaufsliste,
       Erinnerungen für Verleih und Garantie
 - [ ] **Phase 4 – Extras:** Foto-Erkennung per KI (mit Kostenlimit), NFC, Import/Export
 
@@ -25,6 +25,9 @@ Siehe [lager/DOCS.md](lager/DOCS.md).
 python -m venv .venv && . .venv/bin/activate
 pip install -r lager/requirements.txt pytest httpx
 pytest
+# Integration mit echtem Home Assistant testen:
+pip install pytest-homeassistant-custom-component hassil home-assistant-intents
+pytest -c tests_ha/pytest.ini tests_ha
 # lokal starten (ohne Home Assistant):
 cd lager && LAGER_DATA_DIR=/tmp/lager LAGER_TRUSTED='*' uvicorn app.main:app --port 8099
 ```

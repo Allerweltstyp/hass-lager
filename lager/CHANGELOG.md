@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+- Home-Assistant-Integration „Lager“ (wird vom Add-on mitinstalliert):
+  - Sensoren: Gegenstände, Orte, Verliehen, Nachkaufen, Garantie läuft ab
+  - Dienste `lager.find` (Suche mit Antworttext) und `lager.change_quantity` (z. B. per NFC-Tag)
+  - Gegenstände unter Mindestbestand automatisch auf eine Einkaufsliste
+  - Erinnerungen für überfälligen Verleih und ablaufende Garantie (HA-Benachrichtigung,
+    optional aufs Handy, Ereignis `lager_reminder` für eigene Automationen)
+- Assist-Vorlage (Blueprint) „Lager – Wo ist …?“
+- Zugriff der Integration über einen geheimen Token; neue Option „Home-Assistant-Integration installieren“.
+
 ## 0.2.6
 - Etiketten: Ein Klick auf „Vorschau & Drucken“ genügt. Am Computer öffnet sich eine
   PDF-Vorschau in der App (mit Herunterladen), am Handy direkt das Teilen-Menü mit Drucken.

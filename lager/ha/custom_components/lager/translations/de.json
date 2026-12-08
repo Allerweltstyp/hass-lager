@@ -1,0 +1,95 @@
+{
+  "config": {
+    "step": {
+      "confirm": {
+        "title": "Lager",
+        "description": "Das Lager-Add-on wurde gefunden ({url}). Jetzt verbinden?"
+      },
+      "manual": {
+        "title": "Lager verbinden",
+        "description": "Adresse und Token des Lager-Add-ons eingeben.",
+        "data": {
+          "url": "Adresse",
+          "token": "Token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Das Lager-Add-on ist nicht erreichbar. Läuft es?",
+      "invalid_auth": "Der Token ist ungültig."
+    },
+    "abort": {
+      "already_configured": "Lager ist bereits eingerichtet.",
+      "single_instance_allowed": "Lager ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Lager-Optionen",
+        "data": {
+          "shopping_list": "Einkaufsliste",
+          "lend_days": "Erinnerung bei Verleih nach",
+          "warranty_days": "Garantie-Erinnerung vorher",
+          "persistent_notification": "Erinnerungen als Benachrichtigung in Home Assistant",
+          "notify_service": "Zusätzlich senden an (Benachrichtigungsdienst)"
+        },
+        "data_description": {
+          "shopping_list": "Gegenstände unter Mindestbestand werden automatisch auf diese Liste gesetzt.",
+          "lend_days": "0 = keine Erinnerung",
+          "warranty_days": "0 = keine Erinnerung",
+          "notify_service": "z. B. notify.mobile_app_mein_handy – leer lassen, wenn nicht gewünscht"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "items": {
+        "name": "Gegenstände"
+      },
+      "locations": {
+        "name": "Orte"
+      },
+      "lent": {
+        "name": "Verliehen"
+      },
+      "low_stock": {
+        "name": "Nachkaufen"
+      },
+      "warranty": {
+        "name": "Garantie läuft ab"
+      }
+    }
+  },
+  "services": {
+    "find": {
+      "name": "Lager durchsuchen",
+      "description": "Sucht Gegenstände im Lager und liefert Treffer samt Antworttext für Assist.",
+      "fields": {
+        "query": {
+          "name": "Suchbegriff",
+          "description": "Wonach gesucht wird."
+        },
+        "limit": {
+          "name": "Anzahl",
+          "description": "Höchstens so viele Treffer."
+        }
+      }
+    },
+    "change_quantity": {
+      "name": "Menge ändern",
+      "description": "Ändert die Menge eines gezählten Gegenstands (z. B. per NFC-Tag).",
+      "fields": {
+        "code": {
+          "name": "Code",
+          "description": "Lager-Code (G-…) oder Barcode des Gegenstands."
+        },
+        "delta": {
+          "name": "Änderung",
+          "description": "z. B. -1 für entnommen, +1 für aufgefüllt."
+        }
+      }
+    }
+  }
+}

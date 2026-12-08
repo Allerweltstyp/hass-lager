@@ -1,0 +1,14 @@
+{
+  "domain": "lager",
+  "name": "Lager",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": [],
+  "after_dependencies": ["todo", "notify"],
+  "documentation": "https://github.com/Allerweltstyp/lager",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.3.0"
+}
