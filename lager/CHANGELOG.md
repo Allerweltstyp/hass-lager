@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.6
+- Etiketten: Ein Klick auf „Vorschau & Drucken“ genügt. Am Computer öffnet sich eine
+  PDF-Vorschau in der App (mit Herunterladen), am Handy direkt das Teilen-Menü mit Drucken.
+  Das PDF wird schon im Hintergrund erstellt.
+
 ## 0.2.5
 - Etiketten-PDF: wird jetzt in der App erstellt und über „Teilen / Drucken“ weitergegeben
   (Drucken, In Dateien sichern …). Vorher öffnete sich ein neues Fenster ohne

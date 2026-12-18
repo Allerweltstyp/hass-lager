@@ -44,6 +44,25 @@ document.addEventListener("click", (e) => {
   dlg.showModal();
 });
 
+// PDF-Vorschau in einem Dialog (Computer). Die Datei liegt schon im Browser, daher keine Anmeldung nötig.
+function previewPdf(file) {
+  const url = URL.createObjectURL(file);
+  const dlg = document.getElementById("pdfview");
+  const canShare = navigator.canShare && navigator.canShare({ files: [file] });
+  dlg.innerHTML = `<form method="dialog">
+    <iframe src="${url}#view=FitH" title="PDF-Vorschau"></iframe>
+    <div class="actions">
+      <a class="btn" href="${url}" download="${esc(file.name)}">⬇️ Herunterladen</a>
+      ${canShare ? `<button class="btn soft" type="button" id="pdf-share">Teilen…</button>` : ""}
+      <button class="btn ghost" value="close">Schließen</button>
+    </div>
+    <p class="muted small">Drucken über das Drucker-Symbol der Vorschau oder nach dem Herunterladen –
+      mit „Tatsächliche Größe / 100 %“.</p></form>`;
+  dlg.querySelector("#pdf-share")?.addEventListener("click", () => shareFile(file));
+  dlg.addEventListener("close", () => setTimeout(() => URL.revokeObjectURL(url), 1000), { once: true });
+  dlg.showModal();
+}
+
 // Datei aus der App heraus weitergeben (Teilen → Drucken / In Dateien sichern) oder herunterladen.
 // Wichtig: kein neues Fenster öffnen – das hätte in der HA-App keine Anmeldung.
 async function shareFile(file) {
@@ -793,8 +812,7 @@ async function viewLabels() {
       <label><input type="checkbox" id="c-outline" ${cfg.outline ? "checked" : ""} style="width:auto">
         Rahmen drucken (für einen Probedruck auf Normalpapier)</label>
     </form>
-    <div class="actions"><button class="btn big" id="pdf">📄 PDF erstellen</button>
-      <button class="btn big" id="pdf-share" hidden>🖨️ Teilen / Drucken</button></div>
+    <div class="actions"><button class="btn big" id="pdf">📄 Vorschau & Drucken</button></div>
     <p class="muted small">Tipp: Erst auf Normalpapier probedrucken und gegen den Bogen halten. Beim Drucken
       „Tatsächliche Größe / 100 %“ wählen, nicht „An Seite anpassen“.</p>`;
 
@@ -809,32 +827,43 @@ async function viewLabels() {
     const p = new URLSearchParams({ l: locs.map((l) => l.id).join(","), i: its.map((i) => i.id).join(","),
       preset: cfg.preset, skip: cfg.skip, outline: cfg.outline });
     if (cfg.preset === "custom") for (const k of ["cols", "rows", "width", "height", "left", "top", "hgap", "vgap"]) p.set(k, cfg[k]);
-    pdfUrl = "api/labels.pdf?" + p;
-    pdfFile = null;
-    $("pdf").hidden = false;
-    $("pdf-share").hidden = true;
+    prepare("api/labels.pdf?" + p);
   };
-  let pdfUrl, pdfFile;
-  // Zweistufig: Erst laden, dann teilen – iOS erlaubt das Teilen nur direkt nach einem Tippen.
-  $("pdf").onclick = async () => {
+  // Das PDF wird schon im Hintergrund erstellt, sobald sich etwas ändert. So reicht ein Tippen,
+  // und iOS erlaubt das Teilen-Menü (es muss direkt auf ein Tippen folgen).
+  let pdfFile = null, pdfError = "", seq = 0, timer;
+  const btn = $("pdf");
+  const setBtn = () => {
+    const empty = !(locs.length + its.length);
+    btn.disabled = !empty && !pdfFile && !pdfError;
+    btn.textContent = empty || pdfFile || pdfError ? "📄 Vorschau & Drucken" : "Erstelle PDF…";
+  };
+  const prepare = (url) => {
+    pdfFile = null; pdfError = "";
+    const mine = ++seq;
+    setBtn();
+    if (!(locs.length + its.length)) return;
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Fehler " + res.status);
+        const file = new File([await res.blob()], "lager-etiketten.pdf", { type: "application/pdf" });
+        if (mine === seq) pdfFile = file;
+      } catch (e) {
+        if (mine === seq) pdfError = typeof e.message === "string" ? e.message : "PDF konnte nicht erstellt werden";
+      }
+      if (mine === seq && btn.isConnected) setBtn();
+    }, 350);
+  };
+  btn.onclick = () => {
     if (!(locs.length + its.length)) return toast("Die Druckliste ist leer.");
-    const btn = $("pdf");
-    btn.disabled = true;
-    btn.textContent = "Erstelle PDF…";
-    try {
-      const res = await fetch(pdfUrl);
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Fehler " + res.status);
-      pdfFile = new File([await res.blob()], "lager-etiketten.pdf", { type: "application/pdf" });
-      btn.hidden = true;
-      $("pdf-share").hidden = false;
-    } catch (e) {
-      toast(typeof e.message === "string" ? e.message : "PDF konnte nicht erstellt werden");
-    } finally {
-      btn.disabled = false;
-      btn.textContent = "📄 PDF erstellen";
-    }
+    if (pdfError) return toast(pdfError);
+    if (!pdfFile) return;
+    // Computer (Maus/Trackpad): Vorschau in der App. Handy/Tablet: Teilen-Menü mit Vorschau & Drucken.
+    if (matchMedia("(pointer: fine)").matches) previewPdf(pdfFile);
+    else shareFile(pdfFile);
   };
-  $("pdf-share").onclick = () => pdfFile && shareFile(pdfFile);
   $("cfg").oninput = update;
   update();
   $view.onclick = (e) => {
