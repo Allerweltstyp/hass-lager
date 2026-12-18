@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.2
+- Die Lager-Seite ist jetzt auch für Nutzer ohne Admin-Rechte sichtbar.
+
 ## 0.2.1
 - Behebt den Installationsfehler „pip: not found“ mit aktuellen Home-Assistant-Versionen:
   Das Basis-Image steht jetzt fest im Dockerfile.

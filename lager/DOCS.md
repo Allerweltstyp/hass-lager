@@ -17,8 +17,11 @@
   Notizen und Barcodes.
 - **Menge zählen**: Mit Mindestbestand erscheint der Gegenstand unter „nachkaufen“.
 
-Alle Benutzer von Home Assistant können das Add-on nutzen; Änderungen werden mit
-ihrem Namen im Verlauf gespeichert.
+Alle Benutzer von Home Assistant können die App nutzen, auch ohne Admin-Rechte;
+Änderungen werden mit ihrem Namen im Verlauf gespeichert. Erscheint „Lager“ bei
+jemandem nicht in der Seitenleiste: im eigenen Profil unter „Seitenleiste ändern“ einblenden.
+Hinweis: Jeder Nutzer kann alles im Lager anlegen, ändern und löschen. Die
+App-Einstellungen bleiben Admins vorbehalten.
 
 ## Scannen
 
