@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.2
+- Datum löschen mit ✕ funktioniert jetzt auch in Safari (macOS/iOS).
+
 ## 0.4.1
 - Kaufdatum und „Garantie bis“ lassen sich mit ✕ löschen (auf dem iPhone ging das bisher nicht).
 - Import: Spalte „Beschreibung“ in der Vorlage und im Hilfetext; weitere Überschriften erkannt

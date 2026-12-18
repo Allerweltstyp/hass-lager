@@ -592,11 +592,21 @@ async function viewEdit(id, params) {
     $("loc").textContent = loc.path || "— Ort wählen —";
   };
   $("cancel").onclick = () => history.back();
-  $view.querySelectorAll("[data-clear-date]").forEach((b) => b.onclick = () => {
-    const field = $(b.dataset.clearDate);
-    field.value = "";
-    field.dispatchEvent(new Event("input", { bubbles: true }));
+  // Datum löschen: Safari leert Datumsfelder nicht zuverlässig per Skript. Deshalb wird das Feld
+  // durch ein neues, leeres ersetzt – und das Löschen zusätzlich für das Speichern gemerkt.
+  const clearedDates = new Set();
+  $view.querySelectorAll("[data-clear-date]").forEach((b) => b.onclick = (e) => {
+    e.preventDefault();
+    const old = $(b.dataset.clearDate);
+    const fresh = document.createElement("input");
+    fresh.type = "date";
+    fresh.id = old.id;
+    for (const ev of ["input", "change"]) fresh.addEventListener(ev, () => { if (fresh.value) clearedDates.delete(fresh.id); });
+    old.replaceWith(fresh);
+    clearedDates.add(fresh.id);
+    toast("Datum gelöscht – bitte speichern");
   });
+  const dateValue = (id) => (clearedDates.has(id) ? null : $(id).value || null);
   $("scan-bc").onclick = async () => {
     const code = await Scanner.scan({ title: "Barcode scannen" });
     if (!code) return;
@@ -620,8 +630,8 @@ async function viewEdit(id, params) {
       quantity: counted ? num($("quantity").value) ?? 0 : null,
       unit: counted ? $("unit").value.trim() : "",
       min_quantity: counted ? num($("min_quantity").value) : null,
-      purchase_date: $("purchase_date").value || null, price: num($("price").value),
-      warranty_until: $("warranty_until").value || null, lent_to: $("lent_to").value.trim(),
+      purchase_date: dateValue("purchase_date"), price: num($("price").value),
+      warranty_until: dateValue("warranty_until"), lent_to: $("lent_to").value.trim(),
     };
     $("save").disabled = true;
     try {
