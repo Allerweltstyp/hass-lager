@@ -36,7 +36,7 @@ App-Einstellungen bleiben Admins vorbehalten.
 
 1. Bei Orten/Gegenständen **🏷 Etikett** antippen (bei Orten auch „inkl. Unterorte“).
 2. **Tags → 🏷 Etiketten drucken**: Bogen wählen, ggf. bereits benutzte Etiketten überspringen.
-3. **PDF öffnen** und mit „Tatsächliche Größe / 100 %“ drucken – am besten vom PC aus.
+3. **PDF erstellen** → **Teilen / Drucken** und mit „Tatsächliche Größe / 100 %“ drucken – am besten vom PC aus.
    Vorher einmal mit „Rahmen drucken“ auf Normalpapier testen.
 
 ## Sicherheit & Daten
