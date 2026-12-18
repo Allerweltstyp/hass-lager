@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.5
+- Etiketten-PDF: wird jetzt in der App erstellt und über „Teilen / Drucken“ weitergegeben
+  (Drucken, In Dateien sichern …). Vorher öffnete sich ein neues Fenster ohne
+  Home-Assistant-Anmeldung (Fehler 401).
+- Fotos öffnen sich in einer Großansicht in der App statt in einem neuen Fenster.
+
 ## 0.2.4
 - Suchen sitzt jetzt groß in der Mitte der unteren Leiste, Scannen ganz links.
 

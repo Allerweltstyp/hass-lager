@@ -32,6 +32,32 @@ function toast(msg) {
 }
 
 const photoUrl = (id, thumb) => `api/photos/${id}${thumb ? "?thumb=true" : ""}`;
+
+// Großansicht im Dialog: Ein neues Fenster/Tab hätte in der HA-App keine Anmeldung (401).
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-zoom]");
+  if (!a) return;
+  e.preventDefault();
+  const dlg = document.getElementById("zoom");
+  dlg.innerHTML = `<form method="dialog"><img src="${photoUrl(a.dataset.zoom)}" alt="">
+    <button class="btn" value="close">Schließen</button></form>`;
+  dlg.showModal();
+});
+
+// Datei aus der App heraus weitergeben (Teilen → Drucken / In Dateien sichern) oder herunterladen.
+// Wichtig: kein neues Fenster öffnen – das hätte in der HA-App keine Anmeldung.
+async function shareFile(file) {
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: file.name }); return; }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  const url = URL.createObjectURL(file);
+  const a = Object.assign(document.createElement("a"), { href: url, download: file.name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
 const fmtDate = (ts) => ts ? new Date(ts * 1000).toLocaleDateString("de-DE") : "";
 const fmtDateTime = (ts) => new Date(ts * 1000).toLocaleString("de-DE",
   { dateStyle: "short", timeStyle: "short" });
@@ -328,7 +354,7 @@ async function viewItem(id) {
   const $view = currentView();
   const it = await api("items/" + id);
   const photos = it.photos.map((p) =>
-    `<a href="${photoUrl(p.id)}" target="_blank"><img src="${photoUrl(p.id)}" loading="lazy"
+    `<a href="#" data-zoom="${p.id}"><img src="${photoUrl(p.id)}" loading="lazy"
       class="${p.kind === "receipt" ? "receipt" : ""}" alt="${p.kind === "receipt" ? "Beleg" : "Foto"}"></a>`).join("");
   const facts = [
     ["Barcode", it.barcode], ["Kaufdatum", it.purchase_date && new Date(it.purchase_date).toLocaleDateString("de-DE")],
@@ -767,7 +793,8 @@ async function viewLabels() {
       <label><input type="checkbox" id="c-outline" ${cfg.outline ? "checked" : ""} style="width:auto">
         Rahmen drucken (für einen Probedruck auf Normalpapier)</label>
     </form>
-    <div class="actions"><a class="btn big" id="pdf" target="_blank" rel="noopener">📄 PDF öffnen</a></div>
+    <div class="actions"><button class="btn big" id="pdf">📄 PDF erstellen</button>
+      <button class="btn big" id="pdf-share" hidden>🖨️ Teilen / Drucken</button></div>
     <p class="muted small">Tipp: Erst auf Normalpapier probedrucken und gegen den Bogen halten. Beim Drucken
       „Tatsächliche Größe / 100 %“ wählen, nicht „An Seite anpassen“.</p>`;
 
@@ -782,10 +809,32 @@ async function viewLabels() {
     const p = new URLSearchParams({ l: locs.map((l) => l.id).join(","), i: its.map((i) => i.id).join(","),
       preset: cfg.preset, skip: cfg.skip, outline: cfg.outline });
     if (cfg.preset === "custom") for (const k of ["cols", "rows", "width", "height", "left", "top", "hgap", "vgap"]) p.set(k, cfg[k]);
-    const pdf = $("pdf");
-    pdf.href = "api/labels.pdf?" + p;
-    pdf.classList.toggle("disabled", !(locs.length + its.length));
+    pdfUrl = "api/labels.pdf?" + p;
+    pdfFile = null;
+    $("pdf").hidden = false;
+    $("pdf-share").hidden = true;
   };
+  let pdfUrl, pdfFile;
+  // Zweistufig: Erst laden, dann teilen – iOS erlaubt das Teilen nur direkt nach einem Tippen.
+  $("pdf").onclick = async () => {
+    if (!(locs.length + its.length)) return toast("Die Druckliste ist leer.");
+    const btn = $("pdf");
+    btn.disabled = true;
+    btn.textContent = "Erstelle PDF…";
+    try {
+      const res = await fetch(pdfUrl);
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Fehler " + res.status);
+      pdfFile = new File([await res.blob()], "lager-etiketten.pdf", { type: "application/pdf" });
+      btn.hidden = true;
+      $("pdf-share").hidden = false;
+    } catch (e) {
+      toast(typeof e.message === "string" ? e.message : "PDF konnte nicht erstellt werden");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "📄 PDF erstellen";
+    }
+  };
+  $("pdf-share").onclick = () => pdfFile && shareFile(pdfFile);
   $("cfg").oninput = update;
   update();
   $view.onclick = (e) => {
@@ -798,7 +847,6 @@ async function viewLabels() {
       route();
     } else if (e.target.id === "clear") { labelQueue.save({ l: [], i: [] }); route(); }
     else if (e.target.id === "add-all") { labelQueue.add("l", all.map((l) => l.id)); route(); }
-    else if (e.target.closest("#pdf.disabled")) { e.preventDefault(); toast("Die Druckliste ist leer."); }
   };
 }
 
