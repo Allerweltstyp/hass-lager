@@ -202,3 +202,27 @@ def test_reminders(client):
     client.post(f"/api/items/{item['id']}/reminders", json={"text": "y", "due": past})
     client.delete(f"/api/items/{item['id']}")
     assert client.get("/api/reminders").json() == []
+
+
+def test_import_description_and_clearing_dates(client):
+    item = client.post("/api/items", json={"name": "Waschmaschine", "description": "alt",
+                                           "purchase_date": "2022-05-01", "warranty_until": "2027-05-01",
+                                           "price": 499.0}).json()
+    new = "Name;Beschreibung;Info\nBohrhammer;SDS-plus, 800 W;x\n".encode()
+    r = client.post("/api/import/csv?apply=true", files={"file": ("a.csv", new, "text/csv")}).json()
+    assert "Beschreibung" in r["columns"]
+    found = client.get("/api/items", params={"q": "Bohrhammer"}).json()["items"][0]
+    assert client.get(f"/api/items/{found['id']}").json()["description"] == "SDS-plus, 800 W"
+    # Aktualisieren per Code: leere Zelle löscht, fehlende Spalte (Preis) bleibt
+    upd = f"Code;Name;Beschreibung;Kaufdatum;Garantie bis\n{item['code']};Waschmaschine;neu;;\n".encode()
+    client.post("/api/import/csv?apply=true", files={"file": ("b.csv", upd, "text/csv")})
+    after = client.get(f"/api/items/{item['id']}").json()
+    assert after["description"] == "neu" and after["purchase_date"] is None
+    assert after["warranty_until"] is None and after["price"] == 499.0
+
+
+def test_clear_dates_via_edit(client):
+    item = client.post("/api/items", json={"name": "TV", "purchase_date": "2022-05-01",
+                                           "warranty_until": "2027-05-01"}).json()
+    after = client.patch(f"/api/items/{item['id']}", json={"purchase_date": None, "warranty_until": None}).json()
+    assert after["purchase_date"] is None and after["warranty_until"] is None

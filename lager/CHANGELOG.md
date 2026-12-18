@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+- Kaufdatum und „Garantie bis“ lassen sich mit ✕ löschen (auf dem iPhone ging das bisher nicht).
+- Import: Spalte „Beschreibung“ in der Vorlage und im Hilfetext; weitere Überschriften erkannt
+  („Details“, „Info“). Beim Aktualisieren per Code leert eine leere Zelle das Feld.
+
 ## 0.4.0
 - **Eigene Erinnerungen am Gegenstand** (z. B. „Batterie wechseln“, jährlich): Am Stichtag kommt die
   Erinnerung über Home Assistant; „✓ Erledigt“ schiebt wiederkehrende auf den nächsten Termin.

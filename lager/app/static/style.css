@@ -110,6 +110,8 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .btn.big { font-size: 1.1rem; padding: 14px 22px; min-height: 54px; }
 .btn.disabled { opacity: .5; }
 .inline { display: flex; gap: 8px; }
+.inline input { flex: 1; min-width: 0; }
+.grid2 > * { min-width: 0; }
 .inline .btn { flex: none; }
 .card.product { display: flex; gap: 12px; align-items: flex-start; }
 .card.product img { width: 96px; height: 96px; object-fit: contain; background: #fff; border-radius: 8px; }

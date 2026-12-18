@@ -48,7 +48,7 @@ ALIASES = {
     "unit": ["einheit", "unit"],
     "min_quantity": ["mindestbestand", "mindestmenge", "min", "minimum"],
     "barcode": ["barcode", "ean", "gtin", "upc"],
-    "description": ["beschreibung", "description"],
+    "description": ["beschreibung", "description", "details", "info", "infos", "beschreibungstext"],
     "notes": ["notizen", "notiz", "bemerkung", "bemerkungen", "notes", "kommentar"],
     "purchase_date": ["kaufdatum", "gekauft", "gekauft am", "purchase date"],
     "price": ["preis", "kaufpreis", "wert", "price"],

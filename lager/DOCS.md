@@ -113,7 +113,8 @@ Unter **Tags → ⇅ Import & Export**:
   Überschriften, mindestens `Name`; Orte als Pfad wie `Haus › Keller › Regal 2` (auch `>` oder `/`)
   werden bei Bedarf angelegt. Erst Vorschau, dann **Übernehmen** (vorher automatische Sicherung).
   Zeilen mit einem vorhandenen `Code` aus einem Export werden aktualisiert – so kannst du einen
-  Export in Excel bearbeiten und wieder einlesen. Unter **Vorlage** gibt es eine Beispieldatei.
+  Export in Excel bearbeiten und wieder einlesen. Dabei leert eine leere Zelle das Feld (z. B. ein
+  Kaufdatum löschen); eine Spalte, die in der Datei fehlt, bleibt unverändert. Unter **Vorlage** gibt es eine Beispieldatei.
 - **Komplettpaket zurückspielen** – nur in ein leeres Lager (z. B. nach einer Neuinstallation).
 
 ## Sicherheit & Daten

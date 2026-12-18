@@ -556,11 +556,11 @@ async function viewEdit(id, params) {
         <label for="barcode">Barcode / EAN</label>
         <div class="inline"><input id="barcode" inputmode="numeric" value="${esc(it.barcode)}">
           <button type="button" class="btn soft" id="scan-bc" aria-label="Barcode scannen">📷</button></div>
-        <div class="grid2">
-          <div><label for="purchase_date">Kaufdatum</label><input id="purchase_date" type="date" value="${esc(it.purchase_date || "")}"></div>
-          <div><label for="price">Preis (€)</label><input id="price" type="number" step="0.01" min="0" inputmode="decimal" value="${it.price ?? ""}"></div>
-        </div>
-        <label for="warranty_until">Garantie bis</label><input id="warranty_until" type="date" value="${esc(it.warranty_until || "")}">
+        <label for="purchase_date">Kaufdatum</label><div class="inline"><input id="purchase_date" type="date" value="${esc(it.purchase_date || "")}">
+          <button type="button" class="btn ghost" data-clear-date="purchase_date" aria-label="Kaufdatum löschen">✕</button></div>
+        <label for="price">Preis (€)</label><input id="price" type="number" step="0.01" min="0" inputmode="decimal" value="${it.price ?? ""}">
+        <label for="warranty_until">Garantie bis</label><div class="inline"><input id="warranty_until" type="date" value="${esc(it.warranty_until || "")}">
+          <button type="button" class="btn ghost" data-clear-date="warranty_until" aria-label="Garantie-Datum löschen">✕</button></div>
         <label for="lent_to">Verliehen an</label><input id="lent_to" value="${esc(it.lent_to)}">
         <label for="notes">Notizen</label><textarea id="notes" rows="3">${esc(it.notes)}</textarea>
       </details>
@@ -592,6 +592,11 @@ async function viewEdit(id, params) {
     $("loc").textContent = loc.path || "— Ort wählen —";
   };
   $("cancel").onclick = () => history.back();
+  $view.querySelectorAll("[data-clear-date]").forEach((b) => b.onclick = () => {
+    const field = $(b.dataset.clearDate);
+    field.value = "";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
   $("scan-bc").onclick = async () => {
     const code = await Scanner.scan({ title: "Barcode scannen" });
     if (!code) return;
@@ -1059,9 +1064,9 @@ async function upload(path, file) {
   return data;
 }
 
-const CSV_TEMPLATE = "\ufeffName;Ort;Tags;Menge;Einheit;Mindestbestand;Barcode;Notizen;Kaufdatum;Preis;Garantie bis\r\n" +
-  "Akkuschrauber;Haus › Keller › Werkbank;Werkzeug, Akku;;;;;;15.03.2024;89,99;15.03.2026\r\n" +
-  "AA-Batterien;Haus › Flur › Schublade;Batterien;12;Stück;4;;;;;\r\n";
+const CSV_TEMPLATE = "\ufeffName;Ort;Tags;Menge;Einheit;Mindestbestand;Barcode;Beschreibung;Notizen;Kaufdatum;Preis;Garantie bis\r\n" +
+  "Akkuschrauber;Haus › Keller › Werkbank;Werkzeug, Akku;;;;;18 V, mit zwei Akkus;Ladegerät liegt daneben;15.03.2024;89,99;15.03.2026\r\n" +
+  "AA-Batterien;Haus › Flur › Schublade;Batterien;12;Stück;4;;Mignon;;;;\r\n";
 
 async function viewData() {
   const $view = currentView();
@@ -1085,8 +1090,9 @@ async function viewData() {
       <div class="title">Tabelle einlesen (CSV)</div>
       <p class="muted small">Erste Zeile mit Überschriften, mindestens <b>Name</b>. Erkannt werden u. a. Ort
         (z. B. „Haus › Keller › Regal 2“ – fehlende Orte werden angelegt), Tags (mit Komma getrennt), Menge,
-        Einheit, Mindestbestand, Barcode, Notizen, Kaufdatum, Preis, Garantie bis. Zeilen mit einem
-        vorhandenen <b>Code</b> (aus einem Export) werden aktualisiert statt neu angelegt.
+        Einheit, Mindestbestand, Barcode, Beschreibung, Notizen, Kaufdatum, Preis, Garantie bis. Zeilen mit einem
+        vorhandenen <b>Code</b> (aus einem Export) werden aktualisiert statt neu angelegt – dabei leert eine
+        leere Zelle das Feld (z. B. Kaufdatum löschen), eine fehlende Spalte lässt es unverändert.
         Du siehst vorher eine Vorschau.</p>
       <div class="actions">
         <label class="btn">📄 Datei wählen<input type="file" id="imp-csv" accept=".csv,.txt,text/csv" hidden></label>
