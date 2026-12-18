@@ -4,18 +4,9 @@
 
 1. In Home Assistant: **Einstellungen → Apps → App-Store → ⋮ → Repositories**
    (nicht im Marketplace, der installiert keine Apps).
-2. Die Adresse dieses Repositorys eintragen (bei einem privaten Repository mit einem
-   nur-lesenden GitHub-Token, siehe unten) und **Hinzufügen**.
-3. Die App **Lager** auswählen → **Installieren** (der erste Bau dauert auf dem
-   HA Green einige Minuten) → **Starten**. „In der Seitenleiste anzeigen“ aktivieren.
-
-### Privates Repository
-
-Erstelle auf GitHub einen *Fine-grained personal access token* mit Zugriff **nur** auf
-dieses Repository und nur der Berechtigung **Contents: Read-only**. Trage dann als
-Repository-Adresse ein:
-
-    https://<github-benutzer>:<token>@github.com/<github-benutzer>/lager
+2. `https://github.com/Allerweltstyp/lager` eintragen und **Hinzufügen**.
+3. Die App **Lager** auswählen → **Installieren** (der erste Bau dauert auf kleinen
+   Geräten einige Minuten) → **Starten**. „In der Seitenleiste anzeigen“ aktivieren.
 
 ## Nutzung
 
@@ -48,14 +39,14 @@ ihrem Namen im Verlauf gespeichert.
 ## Sicherheit & Daten
 
 - Kein offener Port: Zugriff ausschließlich über Home Assistant (Ingress, inkl. Anmeldung).
-  Von unterwegs funktioniert das über deinen Tailscale-Zugang zu Home Assistant.
-- Daten liegen in `/data` des Add-ons (Datenbank `lager.db` + Ordner `photos`) und sind
+  Von unterwegs funktioniert es überall dort, wo du Home Assistant erreichst.
+- Daten liegen in `/data` der App (Datenbank `lager.db` + Ordner `photos`) und sind
   in den normalen **Home-Assistant-Backups** enthalten. Tipp: Backups zusätzlich auf
   ein NAS legen (Einstellungen → System → Speicher → Netzwerkspeicher).
 - Produktdaten-Abfragen senden nur den Barcode an die Datenbanken; abschaltbar unter
   *Konfiguration → Produktdaten nachschlagen*. Produktbilder werden nur von öffentlichen
   Servern geladen (kein Zugriff auf Geräte im Heimnetz).
-- Fotos werden auf max. 1600 px verkleinert (≈ 150–300 KB), um den Speicher des
-  HA Green zu schonen.
+- Fotos werden auf max. 1600 px verkleinert (≈ 150–300 KB), um den Speicher
+  kleiner Geräte zu schonen.
 - Vor jeder Datenbank-Änderung durch ein Update wird automatisch eine Sicherung
   angelegt (die letzten 10 bleiben erhalten).
