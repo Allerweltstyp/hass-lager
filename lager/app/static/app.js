@@ -63,10 +63,62 @@ function previewPdf(file) {
   dlg.showModal();
 }
 
+const isComputer = () => matchMedia("(pointer: fine)").matches;
+
+// NFC-Tag einrichten: Die Home-Assistant-App beschreibt den Tag, wir liefern die passende Tag-ID.
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-nfc]");
+  if (!b) return;
+  const id = "lager-" + b.dataset.nfc;
+  const dlg = document.getElementById("ask");
+  dlg.innerHTML = `<form method="dialog" class="ask"><h3>📶 NFC-Tag für „${esc(b.dataset.name)}“</h3>
+    <p class="muted small">Tag-ID</p>
+    <div class="row"><code class="main" id="nfc-id">${esc(id)}</code>
+      <button class="btn soft" type="button" id="nfc-copy">Kopieren</button></div>
+    <ol class="small">
+      <li>In der <b>Home-Assistant-App</b> am Handy: <b>Einstellungen → Tags → Tag hinzufügen</b>.</li>
+      <li>Name z. B. „${esc(b.dataset.name)}“, bei <b>Tag-ID</b> die ID oben einfügen → <b>Erstellen</b>.</li>
+      <li>Den neuen Tag öffnen → <b>Tag schreiben</b> → Handy an den NFC-Aufkleber halten.</li>
+    </ol>
+    <p class="muted small">Danach genügt es, das Handy an den Tag zu halten: Du bekommst den Inhalt als
+      Benachrichtigung, ein Tipp darauf öffnet ihn hier. Voraussetzung: die Lager-Integration in
+      Home Assistant ist eingerichtet.</p>
+    <div class="actions end"><button class="btn" value="ok">Fertig</button></div></form>`;
+  dlg.querySelector("#nfc-copy").onclick = async () => {
+    try { await navigator.clipboard.writeText(id); toast("Tag-ID kopiert"); }
+    catch {
+      const r = document.createRange(); r.selectNodeContents(dlg.querySelector("#nfc-id"));
+      getSelection().removeAllRanges(); getSelection().addRange(r); toast("Markiert – bitte kopieren");
+    }
+  };
+  dlg.onclose = null;
+  dlg.showModal();
+});
+
+// Direktlinks aus Home Assistant (z. B. Tipp auf die NFC-Benachrichtigung: /<app>/code/L-ABC234).
+// Home Assistant teilt der App ihren Unterpfad per Nachricht mit.
+if (window.parent !== window) {
+  let handled = "";
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || e.data?.type !== "home-assistant/properties") return;
+    const path = e.data.route?.path || "";
+    const m = path.match(/^\/code\/([LG]-[A-HJ-NP-Z2-9]{6})\/?$/i);
+    if (!m) { handled = ""; return; }
+    if (m[0] === handled) return;
+    handled = m[0];
+    location.hash = "#/code/" + m[1].toUpperCase();
+    // Adresse in Home Assistant wieder auf die Startseite der App setzen, damit derselbe Link erneut wirkt
+    let base = e.data.route?.prefix || "";
+    if (!base) try { base = window.parent.location.pathname.replace(/\/code\/[^/]*\/?$/i, ""); } catch { /* egal */ }
+    if (base) window.parent.postMessage({ type: "home-assistant/navigate", path: base, options: { replace: true } }, "*");
+  });
+  window.parent.postMessage({ type: "home-assistant/subscribe-properties" }, "*");
+}
+
 // Datei aus der App heraus weitergeben (Teilen → Drucken / In Dateien sichern) oder herunterladen.
 // Wichtig: kein neues Fenster öffnen – das hätte in der HA-App keine Anmeldung.
-async function shareFile(file) {
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+async function shareFile(file, { download = false } = {}) {
+  if (!download && navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: file.name }); return; }
     catch (e) { if (e.name === "AbortError") return; }
   }
@@ -301,6 +353,7 @@ async function viewLocation(id) {
       <button class="btn soft" id="add-sub">＋ Unterort</button>
       <a class="btn soft" href="#/box/${loc.id}">📦 Kisten-Modus</a>
       <button class="btn ghost" id="label-loc">🏷 Etikett</button>
+      <button class="btn ghost" data-nfc="${esc(loc.code)}" data-name="${esc(loc.name)}">📶 NFC-Tag</button>
       <button class="btn ghost" id="edit-loc">Bearbeiten</button>
     </div>
     ${loc.children.length ? `<h2>Unterorte</h2><ul class="list">${loc.children.map((c) => `
@@ -392,6 +445,7 @@ async function viewItem(id) {
       <button class="btn soft" id="move">Verschieben</button>
       <a class="btn ghost" href="#/item/${it.id}/edit">Bearbeiten</a>
       <button class="btn ghost" id="label-item">🏷 Etikett</button>
+      <button class="btn ghost" data-nfc="${esc(it.code)}" data-name="${esc(it.name)}">📶 NFC-Tag</button>
     </div>
     ${it.quantity !== null ? `<div class="card qty"><button class="btn soft" data-d="-1" aria-label="weniger">−</button>
       <span class="n" id="qty">${it.quantity}</span><button class="btn soft" data-d="1" aria-label="mehr">+</button>
@@ -586,7 +640,8 @@ async function viewEdit(id, params) {
 async function viewTags() {
   const $view = currentView();
   const tags = await api("tags");
-  $view.innerHTML = `<div class="actions end"><a class="btn ghost" href="#/labels">🏷 Etiketten drucken${labelQueue.count() ? ` (${labelQueue.count()})` : ""}</a></div><h1>Tags</h1>
+  $view.innerHTML = `<div class="actions end"><a class="btn ghost" href="#/labels">🏷 Etiketten drucken${labelQueue.count() ? ` (${labelQueue.count()})` : ""}</a>
+    <a class="btn ghost" href="#/data">⇅ Import & Export</a></div><h1>Tags</h1>
     ${tags.length ? `<ul class="list">${tags.map((t) => `<li class="row">
       <a class="main" href="#/?tag=${encodeURIComponent(t.name)}"><div class="title">#${esc(t.name)}</div>
       <div class="sub">${t.item_count} Gegenstände</div></a>
@@ -880,6 +935,139 @@ async function viewLabels() {
 }
 
 
+// ---------------------------------------------------------------- Direktlink per Code
+
+async function openCode(code) {
+  const r = await api("scan/" + encodeURIComponent(code));
+  if (r.type === "location") return location.replace("#/loc/" + r.id);
+  if (r.type === "item") return location.replace("#/item/" + r.item.id);
+  currentView().innerHTML = `<div class="empty">Der Code ${esc(code)} gehört zu keinem Ort oder Gegenstand (mehr).</div>`;
+}
+
+// ---------------------------------------------------------------- Import & Export
+
+async function download(path, fallbackName, btn) {
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Wird erstellt…";
+  try {
+    const res = await fetch(path);
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Fehler " + res.status);
+    const name = (res.headers.get("Content-Disposition") || "").match(/filename="?([^";]+)"?/)?.[1] || fallbackName;
+    const blob = await res.blob();
+    btn.textContent = label;
+    await shareFile(new File([blob], name, { type: blob.type }), { download: isComputer() });
+  } catch (e) {
+    toast(e.message || "Export fehlgeschlagen");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+
+async function upload(path, file) {
+  const body = new FormData();
+  body.append("file", file);
+  const res = await fetch("api/" + path, { method: "POST", body });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Fehler " + res.status);
+  return data;
+}
+
+const CSV_TEMPLATE = "\ufeffName;Ort;Tags;Menge;Einheit;Mindestbestand;Barcode;Notizen;Kaufdatum;Preis;Garantie bis\r\n" +
+  "Akkuschrauber;Haus › Keller › Werkbank;Werkzeug, Akku;;;;;;15.03.2024;89,99;15.03.2026\r\n" +
+  "AA-Batterien;Haus › Flur › Schublade;Batterien;12;Stück;4;;;;;\r\n";
+
+async function viewData() {
+  const $view = currentView();
+  const stats = await api("stats").catch(() => null);
+  $view.innerHTML = `<h1>Import & Export</h1>
+    <h2>Exportieren</h2>
+    <div class="card">
+      <div class="title">Tabelle (CSV)</div>
+      <p class="muted small">Alle Gegenstände mit Ort, Tags, Menge, Kaufdatum, Preis, Garantie und Verleih –
+        z. B. für die Hausratversicherung. Öffnet sich in Excel oder Numbers.</p>
+      <div class="actions"><button class="btn" id="exp-csv">⬇️ Tabelle exportieren</button></div>
+    </div>
+    <div class="card">
+      <div class="title">Komplettpaket (ZIP)</div>
+      <p class="muted small">Alles inkl. Fotos und Belegen – als eigene Sicherung oder zum Umziehen.
+        Kann je nach Anzahl der Fotos groß werden; am besten am Computer.</p>
+      <div class="actions"><button class="btn soft" id="exp-zip">⬇️ Alles exportieren</button></div>
+    </div>
+    <h2>Importieren</h2>
+    <div class="card">
+      <div class="title">Tabelle einlesen (CSV)</div>
+      <p class="muted small">Erste Zeile mit Überschriften, mindestens <b>Name</b>. Erkannt werden u. a. Ort
+        (z. B. „Haus › Keller › Regal 2“ – fehlende Orte werden angelegt), Tags (mit Komma getrennt), Menge,
+        Einheit, Mindestbestand, Barcode, Notizen, Kaufdatum, Preis, Garantie bis. Zeilen mit einem
+        vorhandenen <b>Code</b> (aus einem Export) werden aktualisiert statt neu angelegt.
+        Du siehst vorher eine Vorschau.</p>
+      <div class="actions">
+        <label class="btn">📄 Datei wählen<input type="file" id="imp-csv" accept=".csv,.txt,text/csv" hidden></label>
+        <button class="btn ghost" id="tpl">Vorlage</button>
+      </div>
+      <div id="imp-result"></div>
+    </div>
+    <div class="card">
+      <div class="title">Komplettpaket zurückspielen (ZIP)</div>
+      <p class="muted small">Stellt einen Export „Alles exportieren“ wieder her – nur in ein <b>leeres</b> Lager,
+        damit nichts überschrieben wird.${stats && stats.items + stats.locations ? " Dein Lager ist nicht leer." : ""}</p>
+      <div class="actions"><label class="btn soft">📦 Paket wählen<input type="file" id="imp-zip" accept=".zip,application/zip" hidden></label></div>
+    </div>`;
+  const $ = (x) => document.getElementById(x);
+  $("exp-csv").onclick = (e) => download("api/export/items.csv", "lager.csv", e.currentTarget);
+  $("exp-zip").onclick = (e) => download("api/export/full.zip", "lager-komplett.zip", e.currentTarget);
+  $("tpl").onclick = () => shareFile(new File([CSV_TEMPLATE], "lager-vorlage.csv", { type: "text/csv" }), { download: isComputer() });
+
+  const $res = $("imp-result");
+  $("imp-csv").onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    $res.innerHTML = `<p class="muted">Lese „${esc(file.name)}“…</p>`;
+    try {
+      const r = await upload("import/csv", file);
+      const errs = r.error_count ? `<p class="small"><b>${r.error_count} Zeilen werden übersprungen:</b></p>
+        <ul class="small">${r.errors.map((x) => `<li>Zeile ${x.line}: ${esc(x.message)}</li>`).join("")}
+        ${r.error_count > r.errors.length ? `<li>…</li>` : ""}</ul>` : "";
+      $res.innerHTML = `<div class="card">
+        <p><b>${r.rows}</b> Zeilen erkannt: <b>${r.create}</b> neu, <b>${r.update}</b> aktualisiert.</p>
+        <p class="small muted">Erkannte Spalten: ${esc(r.columns.join(", "))}</p>
+        ${r.sample.length ? `<p class="small muted">z. B. ${esc(r.sample.join(", "))}</p>` : ""}
+        ${r.new_locations.length ? `<p class="small">Neue Orte (${r.new_locations.length}):</p>
+          <ul class="small">${r.new_locations.slice(0, 15).map((x) => `<li>${esc(x)}</li>`).join("")}
+          ${r.new_locations.length > 15 ? `<li>… und ${r.new_locations.length - 15} weitere</li>` : ""}</ul>` : ""}
+        ${errs}
+        ${r.rows ? `<div class="actions"><button class="btn" id="imp-apply">Übernehmen</button>
+          <button class="btn ghost" id="imp-cancel">Abbrechen</button></div>` : ""}</div>`;
+      if (!r.rows) return;
+      $("imp-cancel").onclick = () => ($res.innerHTML = "");
+      $("imp-apply").onclick = async (ev) => {
+        ev.currentTarget.disabled = true;
+        try {
+          const done = await upload("import/csv?apply=true", file);
+          $res.innerHTML = `<div class="card"><p>✅ ${done.create} Gegenstände angelegt, ${done.update} aktualisiert${
+            done.new_locations.length ? `, ${done.new_locations.length} Orte angelegt` : ""}.</p>
+            <p class="small muted">Vorher wurde automatisch eine Sicherung angelegt.</p></div>`;
+        } catch (err) { toast(err.message); ev.currentTarget.disabled = false; }
+      };
+    } catch (err) { $res.innerHTML = ""; toast(err.message); }
+  };
+  $("imp-zip").onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!(await confirmDlg("Komplettpaket einspielen?", `„${file.name}“ wird in das leere Lager übernommen.`, "Einspielen"))) return;
+    toast("Wird eingespielt…");
+    try {
+      const r = await upload("import/full", file);
+      toast(`Fertig: ${r.items} Gegenstände, ${r.locations} Orte, ${r.photos} Fotos`);
+      location.hash = "#/loc";
+    } catch (err) { toast(err.message); }
+  };
+}
+
 // ---------------------------------------------------------------- Router
 
 async function route() {
@@ -887,7 +1075,7 @@ async function route() {
   const [path, query] = hash.split("?");
   const params = new URLSearchParams(query || "");
   const parts = path.split("/").filter(Boolean);
-  const tab = { loc: "loc", locitems: "loc", box: "loc", new: "new", tags: "tags", labels: "tags", scan: "scan" }[parts[0]] || "search";
+  const tab = { loc: "loc", locitems: "loc", box: "loc", new: "new", tags: "tags", labels: "tags", data: "tags", scan: "scan", code: "scan" }[parts[0]] || "search";
   document.querySelectorAll(".tabbar a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
   // Jede Ansicht bekommt ein frisches Element: verspätete Antworten einer vorigen Ansicht landen im Leeren.
   const mine = document.createElement("main");
@@ -906,6 +1094,8 @@ async function route() {
     else if (parts[0] === "scan") await viewScan();
     else if (parts[0] === "box") await viewBox(Number(parts[1]));
     else if (parts[0] === "labels") await viewLabels();
+    else if (parts[0] === "data") await viewData();
+    else if (parts[0] === "code") await openCode(parts[1] || "");
     else location.hash = "#/";
   } catch (e) {
     if (mine.isConnected) mine.innerHTML = `<div class="empty">${esc(e.message)}</div>`;

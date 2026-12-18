@@ -1,0 +1,151 @@
+import csv
+import io
+import json
+import zipfile
+
+from PIL import Image
+
+from app import db, hass
+
+
+def _photo(color=(200, 80, 40)) -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (640, 480), color).save(buf, "JPEG")
+    return buf.getvalue()
+
+
+def _setup(client):
+    keller = client.post("/api/locations", json={"name": "Keller"}).json()
+    regal = client.post("/api/locations", json={"name": "Regal 2", "parent_id": keller["id"]}).json()
+    a = client.post("/api/items", json={"name": "Akkuschrauber", "location_id": regal["id"], "price": 89.99,
+                                        "tags": ["Werkzeug"], "purchase_date": "2024-03-15"}).json()
+    b = client.post("/api/items", json={"name": "Batterien AA", "location_id": regal["id"], "quantity": 12,
+                                        "unit": "Stück", "min_quantity": 4, "lent_to": "Thomas"}).json()
+    client.post(f"/api/items/{a['id']}/photos", files={"file": ("a.jpg", _photo(), "image/jpeg")})
+    return keller, regal, a, b
+
+
+def _csv(resp) -> list[dict]:
+    text = resp.content.decode("utf-8")
+    assert text.startswith("\ufeff")
+    return list(csv.DictReader(io.StringIO(text[1:]), delimiter=";"))
+
+
+def test_export_csv(client):
+    _, _, a, _ = _setup(client)
+    r = client.get("/api/export/items.csv")
+    assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
+    rows = _csv(r)
+    akku = next(x for x in rows if x["Name"] == "Akkuschrauber")
+    assert akku["Ort"] == "Keller › Regal 2" and akku["Preis"] == "89,99" and akku["Tags"] == "Werkzeug"
+    assert akku["Code"] == a["code"] and akku["Fotos"] == "1" and akku["Kaufdatum"] == "2024-03-15"
+
+
+def test_import_csv_preview_then_apply(client):
+    _setup(client)
+    data = ("Name;Ort;Tags;Menge;Preis;Kaufdatum\n"
+            "Lötkolben;Keller > Regal 2;Werkzeug, Elektro;;1.234,50;01.02.2023\n"
+            "Zange;Garage / Werkbank;;3;;\n"
+            ";Keller;;;;\n"
+            "Säge;Garage;;viele;;\n").encode("cp1252")
+    files = {"file": ("liste.csv", data, "text/csv")}
+    preview = client.post("/api/import/csv", files=files).json()
+    assert preview["applied"] is False and preview["rows"] == 2 and preview["create"] == 2
+    assert preview["new_locations"] == ["Garage", "Garage › Werkbank"]
+    assert [e["line"] for e in preview["errors"]] == [4, 5]
+    assert client.get("/api/stats").json()["items"] == 2  # Vorschau ändert nichts
+
+    done = client.post("/api/import/csv?apply=true", files=files).json()
+    assert done["applied"] and done["create"] == 2
+    found = client.get("/api/items", params={"q": "Lötkolben"}).json()["items"][0]
+    assert found["location"] == "Keller › Regal 2"  # vorhandener Ort wiederverwendet
+    item = client.get(f"/api/items/{found['id']}").json()
+    assert item["price"] == 1234.5 and item["purchase_date"] == "2023-02-01"
+    assert sorted(item["tags"]) == ["Elektro", "Werkzeug"]
+    zange = client.get("/api/items", params={"q": "Zange"}).json()["items"][0]
+    assert zange["location"] == "Garage › Werkbank" and zange["quantity"] == 3
+    assert list((db.BACKUP_DIR).glob("*vor-import*"))
+
+
+def test_export_import_roundtrip_updates_by_code(client):
+    _setup(client)
+    rows = _csv(client.get("/api/export/items.csv"))
+    out = io.StringIO()
+    w = csv.DictWriter(out, fieldnames=list(rows[0]), delimiter=";")
+    w.writeheader()
+    for r in rows:
+        if r["Name"] == "Batterien AA":
+            r["Menge"] = "2"
+        w.writerow(r)
+    files = {"file": ("export.csv", out.getvalue().encode("utf-8"), "text/csv")}
+    preview = client.post("/api/import/csv", files=files).json()
+    assert preview["update"] == 2 and preview["create"] == 0 and not preview["new_locations"]
+    client.post("/api/import/csv?apply=true", files=files)
+    bat = client.get("/api/items", params={"q": "Batterien"}).json()["items"][0]
+    assert bat["quantity"] == 2 and bat["lent_to"] == "Thomas"
+    assert client.get("/api/stats").json()["items"] == 2
+
+
+def test_import_csv_needs_name_column(client):
+    r = client.post("/api/import/csv", files={"file": ("x.csv", b"Ort;Menge\nKeller;2\n", "text/csv")})
+    assert r.status_code == 400 and "Name" in r.json()["detail"]
+
+
+def test_full_export_and_restore(client, tmp_path, monkeypatch):
+    keller, regal, a, _ = _setup(client)
+    # Ort umhängen, damit ein Eltern-Ort eine höhere ID hat als sein Kind
+    neu = client.post("/api/locations", json={"name": "Haus"}).json()
+    client.patch(f"/api/locations/{keller['id']}", json={"parent_id": neu["id"], "move": True})
+    r = client.get("/api/export/full.zip")
+    assert r.status_code == 200
+    zf = zipfile.ZipFile(io.BytesIO(r.content))
+    assert json.loads(zf.read("manifest.json"))["items"] == 2
+    assert any(n.startswith("photos/") for n in zf.namelist())
+    assert not list(db.DATA_DIR.glob("lager-export-*.zip"))  # temporäre Datei aufgeräumt
+
+    # Nicht in ein volles Lager
+    files = {"file": ("paket.zip", r.content, "application/zip")}
+    assert client.post("/api/import/full", files=files).status_code == 409
+
+    # Frisches, leeres Lager
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    monkeypatch.setattr(db, "DATA_DIR", fresh)
+    monkeypatch.setattr(db, "DB_PATH", fresh / "lager.db")
+    monkeypatch.setattr(db, "PHOTO_DIR", fresh / "photos")
+    monkeypatch.setattr(db, "BACKUP_DIR", fresh / "backups")
+    db.init().close()
+    res = client.post("/api/import/full", files=files).json()
+    assert res == {"items": 2, "locations": 3, "photos": 1}
+    item = client.get(f"/api/items/{a['id']}").json()
+    assert item["code"] == a["code"] and item["tags"] == ["Werkzeug"]
+    assert [p["name"] for p in item["location_path"]] == ["Haus", "Keller", "Regal 2"]
+    assert client.get(f"/api/photos/{item['photos'][0]['id']}?thumb=true").status_code == 200
+    assert client.get("/api/items", params={"q": "schrauber"}).json()["total"] == 1  # Suchindex
+
+
+def test_restore_rejects_garbage(client):
+    r = client.post("/api/import/full", files={"file": ("x.zip", b"kein zip", "application/zip")})
+    assert r.status_code == 400
+
+
+def test_ha_tag(client, monkeypatch):
+    monkeypatch.setenv("LAGER_PANEL", "abc123_lager")
+    keller, regal, a, _ = _setup(client)
+    loc_code = client.get(f"/api/locations/{regal['id']}").json()["code"]
+    info = client.get(f"/api/ha/tag/{loc_code}").json()
+    assert info["type"] == "location" and info["name"] == "Regal 2" and info["path"] == "Keller"
+    assert info["url_path"] == f"/abc123_lager/code/{loc_code}"
+    assert [i["name"] for i in info["items"]] == ["Akkuschrauber", "Batterien AA"]
+    k = client.get(f"/api/ha/tag/{client.get(f'/api/locations/{keller['id']}').json()['code']}").json()
+    assert k["children"] == ["Regal 2"] and k["total_items"] == 2 and k["items"] == []
+    it = client.get(f"/api/ha/tag/{a['code'].lower()}").json()
+    assert it["type"] == "item" and it["path"] == "Keller › Regal 2"
+    assert client.get("/api/ha/tag/L-ZZZZZZ").status_code == 404
+    assert client.get("/api/ha/tag/quatsch").status_code == 400
+
+
+def test_panel_path_from_hostname(monkeypatch):
+    monkeypatch.delenv("LAGER_PANEL", raising=False)
+    monkeypatch.setattr(hass.socket, "gethostname", lambda: "a0d7b954-lager")
+    assert hass.panel_path() == "/a0d7b954_lager"

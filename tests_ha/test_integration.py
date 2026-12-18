@@ -173,3 +173,83 @@ def test_speech_variants():
     many = speech.answer("k", 5, [item, {**item, "name": "Kiste", "quantity": None, "location": ""}])
     assert many.startswith("Ich habe 5 Treffer: Kabel (3 Stück) ist in Keller, Kiste; Kiste hat keinen Lagerort")
     assert many.endswith("und weitere – schau in der Lager-App nach.")
+
+
+TAG_INFO = {
+    "type": "location", "code": "L-ABCDEF", "name": "Kiste Elektro", "path": "Keller › Regal 2",
+    "url_path": "/a0d7b954_lager/code/L-ABCDEF", "children": [],
+    "items": [{"name": "Lötkolben", "quantity": None, "unit": "", "lent_to": ""},
+              {"name": "Batterien AA", "quantity": 12, "unit": "Stück", "lent_to": ""},
+              {"name": "Multimeter", "quantity": None, "unit": "", "lent_to": "Thomas"}],
+    "total_items": 3,
+}
+
+
+def nfc_calls(setup):
+    """Aufrufe des allgemeinen Dienstes ohne die Erinnerungen beim Einrichten."""
+    return [c for c in setup["notify"] if not c.data["title"].startswith("Lager: Erinnerungen")]
+
+
+def phone(hass):
+    """Ein Handy mit der Home-Assistant-App (mobile_app-Eintrag + Gerät)."""
+    from homeassistant.helpers import device_registry as dr
+    mobile = MockConfigEntry(domain="mobile_app", data={"device_name": "Test Handy", "device_id": "abc"})
+    mobile.add_to_hass(hass)
+    return dr.async_get(hass).async_get_or_create(
+        config_entry_id=mobile.entry_id, identifiers={("mobile_app", "abc")}, name="Test Handy").id
+
+
+async def test_nfc_tag_notifies_scanning_phone(hass: HomeAssistant, setup, aioclient_mock):
+    aioclient_mock.get(f"{URL}/api/ha/tag/L-ABCDEF", json=TAG_INFO)
+    sent = async_mock_service(hass, "notify", "mobile_app_test_handy")
+    events = async_capture_events(hass, "lager_tag_scanned")
+    device_id = phone(hass)
+
+    hass.bus.async_fire("tag_scanned", {"tag_id": "lager-L-ABCDEF", "device_id": device_id})
+    hass.bus.async_fire("tag_scanned", {"tag_id": "garagentor", "device_id": device_id})  # nicht unserer
+    await hass.async_block_till_done()
+
+    assert len(sent) == 1
+    data = sent[0].data
+    assert data["title"] == "📦 Kiste Elektro"
+    assert data["message"].splitlines() == [
+        "Keller › Regal 2", "• Lötkolben", "• Batterien AA (12 Stück)", "• Multimeter – bei Thomas"]
+    assert data["data"]["url"] == "/a0d7b954_lager/code/L-ABCDEF"
+    assert data["data"]["clickAction"] == data["data"]["url"]
+    assert not nfc_calls(setup)  # nicht an den allgemeinen Dienst
+    assert [e.data for e in events] == [
+        {"code": "L-ABCDEF", "device_id": device_id, "type": "location", "name": "Kiste Elektro"}]
+
+
+async def test_nfc_unknown_tag_and_fallback(hass: HomeAssistant, setup, aioclient_mock):
+    aioclient_mock.get(f"{URL}/api/ha/tag/L-ZZZZZZ", status=404, json={"detail": "weg"})
+    hass.bus.async_fire("tag_scanned", {"tag_id": "lager-l-zzzzzz", "device_id": None})
+    await hass.async_block_till_done()
+    # Kein bekanntes Handy -> eingestellter Benachrichtigungsdienst
+    assert len(nfc_calls(setup)) == 1
+    assert "gehört zu keinem" in nfc_calls(setup)[0].data["message"]
+
+
+async def test_nfc_notification_can_be_disabled(hass: HomeAssistant, setup, aioclient_mock):
+    entry = setup["entry"]
+    aioclient_mock.get(f"{URL}/api/ha/tag/L-ABCDEF", json=TAG_INFO)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "nfc_notify": False})
+    await hass.async_block_till_done()
+    events = async_capture_events(hass, "lager_tag_scanned")
+    hass.bus.async_fire("tag_scanned", {"tag_id": "lager-L-ABCDEF"})
+    await hass.async_block_till_done()
+    assert not nfc_calls(setup) and len(events) == 1
+
+
+def test_nfc_compose_long_and_item():
+    from custom_components.lager import nfc
+    info = {**TAG_INFO, "items": [{"name": f"Teil {i}", "quantity": None, "unit": "", "lent_to": ""}
+                                  for i in range(20)], "total_items": 25, "children": ["Fach A"]}
+    title, msg = nfc.compose(info)
+    lines = msg.splitlines()
+    assert lines[1] == "Darin: Fach A" and "… und 8 weitere" in lines
+    assert lines[-1] == "Insgesamt 25 Gegenstände inkl. Unterorte"
+    title, msg = nfc.compose({"type": "item", "name": "Bohrer", "path": "Keller", "quantity": 2,
+                              "unit": "", "lent_to": ""})
+    assert title == "🏷 Bohrer" and msg == "Ort: Keller\nMenge: 2"
+    assert nfc.code_from_tag("LAGER-g-abcdef") == "G-ABCDEF" and nfc.code_from_tag("lager-xyz") is None

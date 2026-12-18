@@ -303,6 +303,42 @@ def ha_summary(warranty_days: int = 30, conn=Depends(get_db)):
     }
 
 
+@app.get("/api/ha/tag/{code}")
+def ha_tag(code: str, conn=Depends(get_db)):
+    """Was hinter einem NFC-Tag (Tag-ID „lager-<Code>“) steckt – für die Benachrichtigung."""
+    m = CODE_RE.match(code.strip())
+    if not m:
+        raise HTTPException(400, "Kein Lager-Code")
+    c = m.group(1).upper()
+    locs = load_locations(conn)
+    url_path = f"{hass.panel_path()}/code/{c}"
+    if c.startswith("L-"):
+        row = conn.execute("SELECT * FROM locations WHERE code = ?", (c,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Dieser Code gehört zu keinem Ort (mehr).")
+        sub = subtree_ids(locs, row["id"])
+        total = conn.execute(
+            f"SELECT COUNT(*) FROM items WHERE location_id IN ({','.join('?' * len(sub))})", tuple(sub)
+        ).fetchone()[0]
+        return {
+            "type": "location", "code": c, "name": row["name"], "url_path": url_path,
+            "path": path_text(locs, row["parent_id"]),
+            "children": sorted((r["name"] for r in locs.values() if r["parent_id"] == row["id"]), key=str.lower),
+            "items": [
+                {"name": r["name"], "quantity": r["quantity"], "unit": r["unit"], "lent_to": r["lent_to"]}
+                for r in conn.execute(
+                    "SELECT * FROM items WHERE location_id = ? ORDER BY name COLLATE NOCASE", (row["id"],))
+            ],
+            "total_items": total,
+        }
+    row = conn.execute("SELECT * FROM items WHERE code = ?", (c,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "Dieser Code gehört zu keinem Gegenstand (mehr).")
+    return {"type": "item", "code": c, "name": row["name"], "url_path": url_path,
+            "path": path_text(locs, row["location_id"]), "quantity": row["quantity"],
+            "unit": row["unit"], "lent_to": row["lent_to"]}
+
+
 # --- Orte
 
 @app.get("/api/locations")
@@ -832,3 +868,8 @@ def index():
 
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+# Export/Import (eigenes Modul; nutzt die Hilfsfunktionen oben)
+from . import transfer  # noqa: E402
+
+app.include_router(transfer.router)

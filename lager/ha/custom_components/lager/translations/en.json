@@ -32,13 +32,15 @@
           "lend_days": "Remind about lent items after",
           "warranty_days": "Warn before warranty ends",
           "persistent_notification": "Show reminders as Home Assistant notification",
-          "notify_service": "Also send to (notify service)"
+          "notify_service": "Also send to (notify service)",
+          "nfc_notify": "NFC tags: send contents as a notification to the phone"
         },
         "data_description": {
           "shopping_list": "Items below their minimum stock are added to this list.",
           "lend_days": "0 = off",
           "warranty_days": "0 = off",
-          "notify_service": "e.g. notify.mobile_app_my_phone – leave empty if not wanted"
+          "notify_service": "e.g. notify.mobile_app_my_phone – leave empty if not wanted",
+          "nfc_notify": "For tags with the ID lager-… (see “NFC tag” in the Lager app)."
         }
       }
     }

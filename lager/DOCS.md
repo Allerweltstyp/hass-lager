@@ -77,6 +77,36 @@ erstellen → Speichern.** Danach versteht Assist (auch per Sprache) z. B.:
 Hinweis: Diese Sätze haben Vorrang vor den eingebauten Assist-Sätzen. „Wo ist Papa?“ würde
 also ebenfalls im Lager gesucht. Wer das nicht möchte, kann die Automation anpassen.
 
+## NFC-Tags
+
+Für Kisten, Schränke oder Gegenstände: Handy an den Tag halten → der Inhalt kommt als
+Benachrichtigung, ein Tipp darauf öffnet ihn in der Lager-App. Funktioniert auf dem iPhone
+auch bei gesperrtem Bildschirm. Voraussetzung: die Lager-Integration ist eingerichtet (siehe oben).
+
+1. In der Lager-App beim Ort oder Gegenstand auf **📶 NFC-Tag** tippen und die Tag-ID
+   (z. B. `lager-L-K7QHX2`) kopieren.
+2. In der **Home-Assistant-App** am Handy: *Einstellungen → Tags → Tag hinzufügen*, Name eingeben,
+   bei **Tag-ID** die kopierte ID einfügen → *Erstellen*.
+3. Den Tag öffnen → **Tag schreiben** → Handy an den NFC-Aufkleber halten.
+
+Die Benachrichtigung geht an das Handy, das gescannt hat. Abschaltbar unter
+*Lager → Konfigurieren → NFC-Tags*. Für eigene Automationen gibt es das Ereignis
+`lager_tag_scanned` (mit `code`, `device_id`, `type`, `name`).
+
+## Import & Export
+
+Unter **Tags → ⇅ Import & Export**:
+
+- **Tabelle exportieren (CSV)** – alle Gegenstände mit Ort, Tags, Menge, Kaufdatum, Preis,
+  Garantie und Verleih; öffnet sich in Excel/Numbers (z. B. für die Hausratversicherung).
+- **Alles exportieren (ZIP)** – inkl. Fotos und Belegen, als eigene Sicherung.
+- **Tabelle einlesen (CSV)** – viele Gegenstände auf einmal anlegen. Erste Zeile mit
+  Überschriften, mindestens `Name`; Orte als Pfad wie `Haus › Keller › Regal 2` (auch `>` oder `/`)
+  werden bei Bedarf angelegt. Erst Vorschau, dann **Übernehmen** (vorher automatische Sicherung).
+  Zeilen mit einem vorhandenen `Code` aus einem Export werden aktualisiert – so kannst du einen
+  Export in Excel bearbeiten und wieder einlesen. Unter **Vorlage** gibt es eine Beispieldatei.
+- **Komplettpaket zurückspielen** – nur in ein leeres Lager (z. B. nach einer Neuinstallation).
+
 ## Sicherheit & Daten
 
 - Kein offener Port: Zugriff ausschließlich über Home Assistant (Ingress, inkl. Anmeldung).

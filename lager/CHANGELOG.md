@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+- **NFC-Tags**: Tag-ID „lager-<Code>“ mit der Home-Assistant-App auf einen Tag schreiben. Beim Scannen
+  kommt der Inhalt als Benachrichtigung aufs Handy; ein Tipp öffnet den Ort/Gegenstand in der App.
+  Ereignis `lager_tag_scanned` für eigene Automationen, abschaltbar in den Integrationsoptionen.
+- Direktlinks in die App (`/<App>/code/<Code>`), auch für eigene Dashboards und Benachrichtigungen.
+- **Export**: Tabelle (CSV für Excel/Numbers) und Komplettpaket (ZIP inkl. Fotos).
+- **Import**: Tabelle mit Vorschau; fehlende Orte werden angelegt, vorhandene Codes aktualisiert.
+  Komplettpaket in ein leeres Lager zurückspielen. Vor jedem Import automatische Sicherung.
+
 ## 0.3.0
 - Home-Assistant-Integration „Lager“ (wird von der App mitinstalliert):
   - Sensoren: Gegenstände, Orte, Verliehen, Nachkaufen, Garantie läuft ab

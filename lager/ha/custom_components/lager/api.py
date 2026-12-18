@@ -57,5 +57,8 @@ class LagerApi:
     async def scan(self, code: str) -> dict:
         return await self._request("GET", "scan/" + quote(code.strip(), safe=""))
 
+    async def tag(self, code: str) -> dict:
+        return await self._request("GET", "ha/tag/" + quote(code.strip(), safe=""))
+
     async def change_quantity(self, item_id: int, delta: int) -> dict:
         return await self._request("POST", f"items/{item_id}/quantity", json={"delta": delta})

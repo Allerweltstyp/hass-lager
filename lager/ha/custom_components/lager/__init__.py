@@ -1,17 +1,17 @@
-"""Lager – Home-Assistant-Integration für das Lager-Add-on."""
+"""Lager – Home-Assistant-Integration für die Lager-App."""
 from __future__ import annotations
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
+from homeassistant.core import Event, HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.typing import ConfigType
 
-from . import speech
+from . import nfc, speech
 from .api import LagerApi, LagerError
 from .config_flow import read_connection
 from .const import CONF_TOKEN, CONF_URL, DOMAIN, REMINDER_HOUR
@@ -78,7 +78,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    # Hat das Add-on neue Zugangsdaten hinterlegt (z. B. neu installiert), übernehmen
+    # Hat die App neue Zugangsdaten hinterlegt (z. B. neu installiert), übernehmen
     conn = await hass.async_add_executor_job(read_connection)
     if conn and conn != {CONF_URL: entry.data.get(CONF_URL), CONF_TOKEN: entry.data.get(CONF_TOKEN)}:
         hass.config_entries.async_update_entry(entry, data=conn)
@@ -93,6 +93,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(async_track_time_change(
         hass, coordinator.async_check_reminders, hour=REMINDER_HOUR, minute=0, second=0))
     entry.async_on_unload(entry.add_update_listener(_options_updated))
+
+    async def tag_scanned(event: Event) -> None:
+        await nfc.async_handle_tag(hass, coordinator, event)
+
+    entry.async_on_unload(hass.bus.async_listen("tag_scanned", tag_scanned))
     hass.async_create_task(coordinator.async_check_reminders())
     return True
 

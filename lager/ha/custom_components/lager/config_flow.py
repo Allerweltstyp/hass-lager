@@ -13,7 +13,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import LagerApi, LagerAuthError, LagerError
 from .const import (
-    CONF_LEND_DAYS, CONF_NOTIFY_SERVICE, CONF_PERSISTENT, CONF_SHOPPING_LIST, CONF_TOKEN, CONF_URL,
+    CONF_LEND_DAYS, CONF_NFC_NOTIFY, CONF_NOTIFY_SERVICE, CONF_PERSISTENT, CONF_SHOPPING_LIST, CONF_TOKEN, CONF_URL,
     CONF_WARRANTY_DAYS, DEFAULT_LEND_DAYS, DEFAULT_WARRANTY_DAYS, DOMAIN,
 )
 
@@ -101,5 +101,6 @@ class LagerOptionsFlow(OptionsFlow):
                     min=0, max=365, step=1, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="Tage")),
             vol.Required(CONF_PERSISTENT, default=o.get(CONF_PERSISTENT, True)): selector.BooleanSelector(),
             vol.Optional(CONF_NOTIFY_SERVICE, description=notify): selector.TextSelector(),
+            vol.Required(CONF_NFC_NOTIFY, default=o.get(CONF_NFC_NOTIFY, True)): selector.BooleanSelector(),
         })
         return self.async_show_form(step_id="init", data_schema=schema)

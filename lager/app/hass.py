@@ -21,6 +21,14 @@ HA_CONFIG = Path(os.environ.get("LAGER_HA_CONFIG", "/homeassistant"))
 PORT = 8099
 
 
+def panel_path() -> str:
+    """Adresse der Lager-Seite in Home Assistant, z. B. /a0d7b954_lager.
+
+    Der Supervisor benennt den Container nach dem App-Slug (mit „-“ statt „_“).
+    """
+    return "/" + os.environ.get("LAGER_PANEL", socket.gethostname().replace("-", "_"))
+
+
 def token_path() -> Path:
     return db.DATA_DIR / "api_token"
 

@@ -34,6 +34,25 @@ def save_photo(data: bytes, photo_dir: Path) -> str:
     return name
 
 
+def import_photo(data: bytes, photo_dir: Path) -> str:
+    """Bereits verkleinertes Foto (aus einem Export) unverändert übernehmen, Vorschau neu erzeugen."""
+    try:
+        Image.open(io.BytesIO(data)).verify()
+        img = Image.open(io.BytesIO(data))
+        if img.format != "JPEG":
+            return save_photo(data, photo_dir)
+        img.load()
+    except Exception as exc:  # noqa: BLE001
+        raise InvalidImage("Die Datei ist kein lesbares Bild.") from exc
+    name = secrets.token_hex(12)
+    (photo_dir / f"{name}.jpg").write_bytes(data)
+    if img.mode not in ("RGB", "L"):
+        img = img.convert("RGB")
+    img.thumbnail((THUMB_SIZE, THUMB_SIZE))
+    img.save(photo_dir / f"{name}_t.jpg", "JPEG", quality=75, optimize=True)
+    return name
+
+
 def photo_path(photo_dir: Path, name: str, thumb: bool) -> Path:
     return photo_dir / (f"{name}_t.jpg" if thumb else f"{name}.jpg")
 

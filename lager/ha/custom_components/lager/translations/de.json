@@ -32,13 +32,15 @@
           "lend_days": "Erinnerung bei Verleih nach",
           "warranty_days": "Garantie-Erinnerung vorher",
           "persistent_notification": "Erinnerungen als Benachrichtigung in Home Assistant",
-          "notify_service": "Zusätzlich senden an (Benachrichtigungsdienst)"
+          "notify_service": "Zusätzlich senden an (Benachrichtigungsdienst)",
+          "nfc_notify": "NFC-Tags: Inhalt als Benachrichtigung aufs Handy"
         },
         "data_description": {
           "shopping_list": "Gegenstände unter Mindestbestand werden automatisch auf diese Liste gesetzt.",
           "lend_days": "0 = keine Erinnerung",
           "warranty_days": "0 = keine Erinnerung",
-          "notify_service": "z. B. notify.mobile_app_mein_handy – leer lassen, wenn nicht gewünscht"
+          "notify_service": "z. B. notify.mobile_app_mein_handy – leer lassen, wenn nicht gewünscht",
+          "nfc_notify": "Gilt für Tags mit der ID lager-… (in der Lager-App unter „NFC-Tag“ erklärt)."
         }
       }
     }
