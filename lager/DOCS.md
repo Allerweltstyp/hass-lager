@@ -2,10 +2,11 @@
 
 ## Installation
 
-1. In Home Assistant: **Einstellungen → Add-ons → Add-on Store → ⋮ → Repositories**.
+1. In Home Assistant: **Einstellungen → Apps → App-Store → ⋮ → Repositories**
+   (nicht im Marketplace, der installiert keine Apps).
 2. Die Adresse dieses Repositorys eintragen (bei einem privaten Repository mit einem
    nur-lesenden GitHub-Token, siehe unten) und **Hinzufügen**.
-3. Das Add-on **Lager** auswählen → **Installieren** (der erste Bau dauert auf dem
+3. Die App **Lager** auswählen → **Installieren** (der erste Bau dauert auf dem
    HA Green einige Minuten) → **Starten**. „In der Seitenleiste anzeigen“ aktivieren.
 
 ### Privates Repository

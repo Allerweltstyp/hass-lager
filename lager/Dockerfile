@@ -1,5 +1,6 @@
-ARG BUILD_FROM=python:3.13-alpine
-FROM ${BUILD_FROM}
+# Basis-Image fest im Dockerfile (Supervisor ab 2026.04 liest build.yaml nicht mehr verlässlich).
+# Offizielles Multi-Arch-Python-Image, passt für den HA Green (aarch64) und amd64.
+FROM python:3.13-alpine
 
 WORKDIR /opt/lager
 COPY requirements.txt .

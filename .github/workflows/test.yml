@@ -25,3 +25,5 @@ jobs:
           context: lager
           platforms: linux/arm64,linux/amd64
           push: false
+          # Wie der Supervisor: ein vorgegebenes BUILD_FROM darf das Basis-Image nicht ändern
+          build-args: BUILD_FROM=ghcr.io/home-assistant/base:latest

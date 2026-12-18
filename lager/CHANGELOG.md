@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+- Behebt den Installationsfehler „pip: not found“ mit aktuellen Home-Assistant-Versionen:
+  Das Basis-Image steht jetzt fest im Dockerfile.
+- Anleitung an die neuen Begriffe angepasst (Add-ons heißen in Home Assistant jetzt „Apps“).
+
 ## 0.2.0
 - Scannen mit der Handykamera (Barcodes & QR); wenn die Live-Kamera nicht erlaubt ist,
   per „Foto aufnehmen“ oder Eintippen.
