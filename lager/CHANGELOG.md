@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.5
+- Safari am Mac zeigt in leeren Datumsfeldern das heutige Datum an, als wäre es eingetragen.
+  Leere Datumsfelder werden jetzt wirklich leer dargestellt, auch direkt nach ✕.
+
 ## 0.4.4
 - Datum löschen in Safari am Mac: Daten vom Server werden nicht mehr zwischengespeichert. Safari
   zeigte nach dem Speichern teils die alten Werte an.
