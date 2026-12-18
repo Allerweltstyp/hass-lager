@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.3
+- Produktdaten: War eine Datenbank kurz nicht erreichbar, merkte sich die App den Barcode
+  7 Tage lang als „unbekannt“. Jetzt wird beim nächsten Scan erneut gefragt; solche
+  Einträge werden beim Update gelöscht (vorher automatische Sicherung).
+
 ## 0.2.2
 - Die Lager-Seite ist jetzt auch für Nutzer ohne Admin-Rechte sichtbar.
 

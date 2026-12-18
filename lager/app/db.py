@@ -92,6 +92,10 @@ MIGRATIONS: list[list[str]] = [
             fetched_at REAL NOT NULL
         )""",
     ],
+    # 3: „nicht gefunden“-Einträge verwerfen, die bis 0.2.2 auch bei Verbindungsfehlern entstanden
+    [
+        "DELETE FROM barcode_cache WHERE data = ''",
+    ],
 ]
 
 

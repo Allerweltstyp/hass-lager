@@ -11,6 +11,7 @@ import json
 import socket
 import sqlite3
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -26,9 +27,15 @@ def is_product_code(code: str) -> bool:
 
 
 def _get_json(url: str) -> dict | None:
+    """JSON holen; None heißt „gibt es dort nicht“ (404). Andere Fehler werden weitergereicht."""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as res:  # noqa: S310 - feste https-URLs
-        return json.loads(res.read(2_000_000))
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as res:  # noqa: S310 - feste https-URLs
+            return json.loads(res.read(2_000_000))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise
 
 
 def _open_facts(host: str, code: str) -> dict | None:
@@ -77,16 +84,22 @@ SOURCES = [
 ]
 
 
-def fetch(code: str) -> dict | None:
-    """Fragt die Quellen nacheinander ab; Netzwerkfehler einer Quelle werden übersprungen."""
+def fetch(code: str) -> tuple[dict | None, bool]:
+    """Fragt die Quellen nacheinander ab.
+
+    Gibt (Produkt, sicher) zurück. „sicher“ ist False, wenn eine Quelle nicht erreichbar war –
+    ein „nicht gefunden“ ist dann nur vorläufig und wird nicht zwischengespeichert.
+    """
+    certain = True
     for source in SOURCES:
         try:
             result = source(code)
-        except Exception:  # noqa: BLE001 - offline, Zeitüberschreitung, kaputte Antwort …
+        except Exception:  # noqa: BLE001 - offline, Zeitüberschreitung, Limit, kaputte Antwort …
+            certain = False
             continue
         if result and result.get("name"):
-            return result
-    return None
+            return result, True
+    return None, certain
 
 
 def lookup(conn: sqlite3.Connection, code: str, enabled: bool = True) -> dict | None:
@@ -100,11 +113,12 @@ def lookup(conn: sqlite3.Connection, code: str, enabled: bool = True) -> dict | 
             return data
     if not enabled:
         return None
-    data = fetch(code)
-    conn.execute(
-        "INSERT OR REPLACE INTO barcode_cache (code, data, fetched_at) VALUES (?, ?, ?)",
-        (code, json.dumps(data) if data else "", time.time()),
-    )
+    data, certain = fetch(code)
+    if data or certain:
+        conn.execute(
+            "INSERT OR REPLACE INTO barcode_cache (code, data, fetched_at) VALUES (?, ?, ?)",
+            (code, json.dumps(data) if data else "", time.time()),
+        )
     return data
 
 

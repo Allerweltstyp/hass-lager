@@ -23,7 +23,7 @@ def test_scan_barcode_existing_and_product(client, monkeypatch):
     def fake_fetch(code):
         calls.append(code)
         return {"name": "Akkuschrauber X", "brand": "Bosch", "quantity": "", "category": "",
-                "image_url": "", "source": "test"}
+                "image_url": "", "source": "test"}, True
 
     monkeypatch.setattr(products, "fetch", fake_fetch)
     r = client.get("/api/scan/4011111111111").json()
@@ -43,15 +43,33 @@ def test_open_facts_parsing(monkeypatch):
     monkeypatch.setattr(products, "_get_json", lambda url: {"status": 1, "product": {
         "product_name": "Coffee", "product_name_de": "Kaffee", "brands": "Tchibo, X",
         "image_front_url": "https://images.openfoodfacts.org/a.jpg"}})
-    p = products.fetch("4006381333931")
-    assert p["name"] == "Kaffee" and p["brand"] == "Tchibo" and p["source"] == "openfoodfacts"
+    p, certain = products.fetch("4006381333931")
+    assert certain and p["name"] == "Kaffee" and p["brand"] == "Tchibo" and p["source"] == "openfoodfacts"
 
 
 def test_sources_failing_gracefully(monkeypatch):
     def boom(url):
         raise OSError("offline")
     monkeypatch.setattr(products, "_get_json", boom)
-    assert products.fetch("4006381333931") is None
+    assert products.fetch("4006381333931") == (None, False)
+
+
+def test_offline_miss_is_not_cached(client, monkeypatch):
+    """War eine Datenbank nicht erreichbar, wird beim nächsten Scan erneut gefragt."""
+    answers = [(None, False), ({"name": "Kaffee", "brand": "", "quantity": "", "category": "",
+                                "image_url": "", "source": "test"}, True)]
+    monkeypatch.setattr(products, "fetch", lambda c: answers.pop(0))
+    assert client.get("/api/products/4011111111113").json() is None
+    assert client.get("/api/products/4011111111113").json()["name"] == "Kaffee"
+
+
+def test_not_found_everywhere_is_cached(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr(products, "_get_json", lambda url: calls.append(url))  # überall „404“
+    assert client.get("/api/products/4011111111114").json() is None
+    n = len(calls)
+    assert client.get("/api/products/4011111111114").json() is None
+    assert len(calls) == n  # sicheres „nicht gefunden“ kommt aus dem Zwischenspeicher
 
 
 def test_image_download_blocks_home_network():
