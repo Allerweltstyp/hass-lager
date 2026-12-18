@@ -36,8 +36,8 @@ const photoUrl = (id, thumb) => `api/photos/${id}${thumb ? "?thumb=true" : ""}`;
 
 // Großansicht im Dialog: Ein neues Fenster/Tab hätte in der HA-App keine Anmeldung (401).
 // Safari am Mac zeigt in einem LEEREN Datumsfeld das heutige Datum an – das sieht aus, als wäre
-// ein Datum eingetragen. Leere Datumsfelder bekommen deshalb die Klasse "empty" (Text unsichtbar).
-function markDate(el) { el.classList.toggle("empty", !el.value); }
+// ein Datum eingetragen. Leere Datumsfelder bekommen deshalb die Klasse "date-empty" (Text unsichtbar).
+function markDate(el) { el.classList.toggle("date-empty", !el.value); }
 for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => {
   if (e.target.matches?.('input[type="date"]')) markDate(e.target);
 }, true);

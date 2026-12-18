@@ -137,5 +137,9 @@ body.noscroll { overflow: hidden; }
 .scan-type { display: flex; gap: 8px; width: 100%; max-width: 480px; }
 
 /* Leeres Datumsfeld wirklich leer zeigen (Safari am Mac blendet sonst das heutige Datum ein). */
-input[type="date"].empty:not(:focus)::-webkit-datetime-edit { color: transparent; }
-input[type="date"].empty:not(:focus) { color: transparent; }
+input[type="date"].date-empty:not(:focus)::-webkit-datetime-edit { color: transparent; }
+input[type="date"].date-empty:not(:focus) { color: transparent; }
+/* Datumsfelder genauso hoch wie normale Eingabefelder (Safari macht leere Felder sonst höher). */
+input[type="date"] { height: calc(1.45em + 24px); line-height: 1.45; min-width: 0; }
+input[type="date"]::-webkit-date-and-time-value { min-height: 1.45em; text-align: left; }
+.inline { align-items: center; }

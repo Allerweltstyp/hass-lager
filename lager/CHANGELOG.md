@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.6
+- Leere Datumsfelder sind wieder so hoch wie die übrigen Eingabefelder (seit 0.4.5 zu hoch).
+
 ## 0.4.5
 - Safari am Mac zeigt in leeren Datumsfeldern das heutige Datum an, als wäre es eingetragen.
   Leere Datumsfelder werden jetzt wirklich leer dargestellt, auch direkt nach ✕.
