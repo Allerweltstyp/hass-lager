@@ -25,7 +25,7 @@ App-Einstellungen bleiben Admins vorbehalten.
 
 ## Scannen
 
-- **Scannen** (Mitte der Leiste): Lager-Etikett → öffnet den Ort/Gegenstand; Produkt-Barcode →
+- **Scannen** (links in der Leiste; in der Mitte sitzt die Suche): Lager-Etikett → öffnet den Ort/Gegenstand; Produkt-Barcode →
   zeigt vorhandene Gegenstände oder bietet an, das Produkt mit Name und Bild anzulegen.
 - Erlaubt das Handy bzw. die Home-Assistant-App die Live-Kamera nicht, nutze **„Foto aufnehmen“**
   (Code möglichst groß und scharf fotografieren) oder **„Eintippen“**.

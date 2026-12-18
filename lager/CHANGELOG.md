@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.4
+- Suchen sitzt jetzt groß in der Mitte der unteren Leiste, Scannen ganz links.
+
 ## 0.2.3
 - Produktdaten: War eine Datenbank kurz nicht erreichbar, merkte sich die App den Barcode
   7 Tage lang als „unbekannt“. Jetzt wird beim nächsten Scan erneut gefragt; solche
