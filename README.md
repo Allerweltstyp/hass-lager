@@ -1,6 +1,6 @@
 # Lager – Inventar für zu Hause
 
-Home-Assistant-Add-on, um Gegenstände wiederzufinden: verschachtelte Orte
+Home-Assistant-App (früher „Add-on“), um Gegenstände wiederzufinden: verschachtelte Orte
 (Haus › Keller › Regal 2 › Kiste), Tags, Fotos, Mengen und eine schnelle Suche.
 Läuft vollständig lokal auf dem Home-Assistant-Server und ist nur über die
 Home-Assistant-Anmeldung (Ingress) erreichbar.

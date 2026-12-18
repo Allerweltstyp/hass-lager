@@ -65,7 +65,7 @@ class LagerSensor(CoordinatorEntity[LagerCoordinator], SensorEntity):
         entry_id = coordinator.config_entry.entry_id
         self._attr_unique_id = f"{entry_id}_{description.key}"
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry_id)}, name="Lager", manufacturer="Lager-Add-on",
+            identifiers={(DOMAIN, entry_id)}, name="Lager", manufacturer="Lager-App",
             entry_type=DeviceEntryType.SERVICE,
         )
 

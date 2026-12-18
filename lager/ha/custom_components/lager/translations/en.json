@@ -3,11 +3,11 @@
     "step": {
       "confirm": {
         "title": "Lager",
-        "description": "The Lager add-on was found ({url}). Connect now?"
+        "description": "The Lager app was found ({url}). Connect now?"
       },
       "manual": {
         "title": "Connect Lager",
-        "description": "Enter the address and token of the Lager add-on.",
+        "description": "Enter the address and token of the Lager app.",
         "data": {
           "url": "Address",
           "token": "Token"
@@ -15,7 +15,7 @@
       }
     },
     "error": {
-      "cannot_connect": "Cannot reach the Lager add-on. Is it running?",
+      "cannot_connect": "Cannot reach the Lager app. Is it running?",
       "invalid_auth": "Invalid token."
     },
     "abort": {

@@ -41,12 +41,12 @@ App-Einstellungen bleiben Admins vorbehalten.
 
 ## Home Assistant: Sensoren, Assist, Einkaufsliste, Erinnerungen
 
-Das Add-on bringt eine kleine Home-Assistant-Integration mit und legt sie beim Start in
-`custom_components/lager` ab (abschaltbar in der Add-on-Konfiguration).
+Die App bringt eine kleine Home-Assistant-Integration mit und legt sie beim Start in
+`custom_components/lager` ab (abschaltbar in der App-Konfiguration).
 
-1. Nach dem ersten Start bzw. einem Update des Add-ons **Home Assistant neu starten**
-   (Einstellungen → System → Neustart). Das Add-on-Protokoll weist darauf hin.
-2. **Einstellungen → Geräte & Dienste → Integration hinzufügen → „Lager“**. Das Add-on wird
+1. Nach dem ersten Start bzw. einem Update der App **Home Assistant neu starten**
+   (Einstellungen → System → Neustart). Das App-Protokoll weist darauf hin.
+2. **Einstellungen → Geräte & Dienste → Integration hinzufügen → „Lager“**. Die App wird
    automatisch gefunden – nur bestätigen.
 3. Unter **Lager → Konfigurieren** einstellen:
    - **Einkaufsliste**, z. B. `todo.einkaufsliste`: Gegenstände unter Mindestbestand landen dort

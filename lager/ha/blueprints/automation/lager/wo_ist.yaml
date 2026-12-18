@@ -2,10 +2,10 @@ blueprint:
   name: Lager – Wo ist …?
   description: >-
     Beantwortet Fragen an Assist wie „Wo ist der Akkuschrauber?“ oder „Wo finde ich
-    die Batterien?“ mit dem Lagerort aus dem Lager-Add-on.
-    Wird vom Lager-Add-on mitgeliefert und bei Updates überschrieben.
+    die Batterien?“ mit dem Lagerort aus der Lager-App.
+    Wird von der Lager-App mitgeliefert und bei Updates überschrieben.
   domain: automation
-  author: Lager-Add-on
+  author: Lager-App
 
 triggers:
   - trigger: conversation

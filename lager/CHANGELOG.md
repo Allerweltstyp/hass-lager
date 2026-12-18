@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.3.0
-- Home-Assistant-Integration „Lager“ (wird vom Add-on mitinstalliert):
+- Home-Assistant-Integration „Lager“ (wird von der App mitinstalliert):
   - Sensoren: Gegenstände, Orte, Verliehen, Nachkaufen, Garantie läuft ab
   - Dienste `lager.find` (Suche mit Antworttext) und `lager.change_quantity` (z. B. per NFC-Tag)
   - Gegenstände unter Mindestbestand automatisch auf eine Einkaufsliste

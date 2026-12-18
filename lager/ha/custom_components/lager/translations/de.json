@@ -3,11 +3,11 @@
     "step": {
       "confirm": {
         "title": "Lager",
-        "description": "Das Lager-Add-on wurde gefunden ({url}). Jetzt verbinden?"
+        "description": "Die Lager-App wurde gefunden ({url}). Jetzt verbinden?"
       },
       "manual": {
         "title": "Lager verbinden",
-        "description": "Adresse und Token des Lager-Add-ons eingeben.",
+        "description": "Adresse und Token der Lager-App eingeben.",
         "data": {
           "url": "Adresse",
           "token": "Token"
@@ -15,7 +15,7 @@
       }
     },
     "error": {
-      "cannot_connect": "Das Lager-Add-on ist nicht erreichbar. Läuft es?",
+      "cannot_connect": "Die Lager-App ist nicht erreichbar. Läuft sie?",
       "invalid_auth": "Der Token ist ungültig."
     },
     "abort": {
