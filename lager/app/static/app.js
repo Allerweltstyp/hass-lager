@@ -150,6 +150,18 @@ function itemRow(it) {
     ${qtyBadge(it)}</a></li>`;
 }
 
+// Zurück-Schaltfläche oben links: zum übergeordneten Ort bzw. zur vorigen Seite
+function backLink(href, label) {
+  return `<a class="back" href="${href}">‹ ${esc(label)}</a>`;
+}
+const backToLoc = (path) => path.length ? backLink(`#/loc/${path[path.length - 1].id}`, path[path.length - 1].name) : backLink("#/loc", "Orte");
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("a.back[data-history]");
+  if (!a) return;
+  e.preventDefault();
+  history.length > 1 ? history.back() : (location.hash = a.getAttribute("href"));
+});
+
 function crumbs(path, linkLast = false) {
   const parts = [`<a href="#/loc">Orte</a>`];
   path.forEach((p, i) => parts.push(i < path.length - 1 || linkLast
@@ -345,7 +357,7 @@ async function viewLocation(id) {
     return;
   }
   const loc = await api("locations/" + id);
-  $view.innerHTML = `${crumbs(loc.path)}
+  $view.innerHTML = `${backToLoc(loc.path.slice(0, -1))}${crumbs(loc.path)}
     <h1>${esc(loc.name)}</h1>
     ${loc.description ? `<p class="muted">${esc(loc.description)}</p>` : ""}
     <p class="small muted">${loc.total_items} Gegenstände insgesamt · Code ${esc(loc.code)}</p>
@@ -379,7 +391,7 @@ async function viewLocation(id) {
 async function viewLocationItems(id) {
   const $view = currentView();
   const [loc, data] = await Promise.all([api("locations/" + id), api(`items?location=${id}&limit=200`)]);
-  $view.innerHTML = `${crumbs(loc.path, true)}<h1>Alles in ${esc(loc.name)}</h1>
+  $view.innerHTML = `${backToLoc(loc.path)}${crumbs(loc.path, true)}<h1>Alles in ${esc(loc.name)}</h1>
     <ul class="list">${data.items.map(itemRow).join("")}</ul>
     ${data.total > data.items.length ? `<p class="muted small">Erste 200 von ${data.total}. Nutze die Suche zum Eingrenzen.</p>` : ""}`;
 }
@@ -437,6 +449,7 @@ async function viewItem(id) {
     ["Code", it.code],
   ].filter(([, v]) => v);
   $view.innerHTML = `
+    ${it.location_path.length ? backToLoc(it.location_path) : `<a class="back" href="#/" data-history>‹ Zurück</a>`}
     ${it.location_path.length ? crumbs(it.location_path, true) : `<div class="crumbs">ohne Ort</div>`}
     <h1>${esc(it.name)}</h1>
     ${it.tags.length ? `<div class="chips">${it.tags.map((t) => `<a class="chip" href="#/?tag=${encodeURIComponent(t)}">#${esc(t)}</a>`).join("")}</div>` : ""}
@@ -534,7 +547,7 @@ async function viewEdit(id, params) {
   const allTags = await api("tags");
   let tags = [...it.tags];
   const counting = it.quantity !== null;
-  $view.innerHTML = `<h1>${isNew ? "Neuer Gegenstand" : "Bearbeiten"}</h1>
+  $view.innerHTML = `${isNew ? "" : `<a class="back" href="#/item/${id}" data-history>‹ Abbrechen</a>`}<h1>${isNew ? "Neuer Gegenstand" : "Bearbeiten"}</h1>
     <form class="edit" id="f" autocomplete="off">
       <label for="name">Name *</label><input id="name" required maxlength="300" value="${esc(it.name)}">
       <label>Ort</label><button type="button" class="picker-btn" id="loc">${esc(loc.path) || "— Ort wählen —"}</button>
@@ -753,7 +766,7 @@ async function viewBox(id) {
   const loc = await api("locations/" + id);
   const log = (boxLogs[id] = boxLogs[id] || []);
   const auto = localStorage.getItem("lager.boxAuto") !== "0";
-  $view.innerHTML = `${crumbs(loc.path, true)}
+  $view.innerHTML = `${backToLoc(loc.path)}${crumbs(loc.path, true)}
     <h1>📦 Einlagern in „${esc(loc.name)}“</h1>
     <p class="muted small">Scanne Gegenstände (Barcode oder Lager-Etikett): Sie werden hierher verschoben,
       bei gezählten Dingen erhöht sich die Menge. Unbekannte Barcodes legst du direkt hier an.</p>
@@ -868,7 +881,7 @@ async function viewLabels() {
     ...JSON.parse(localStorage.getItem("lager.labelCfg") || "{}") };
   const num = (k, label, step = "0.1") => `<div><label for="c-${k}">${label}</label>
     <input id="c-${k}" type="number" step="${step}" min="0" value="${cfg[k]}" inputmode="decimal"></div>`;
-  $view.innerHTML = `<h1>Etiketten drucken</h1>
+  $view.innerHTML = `<a class="back" href="#/tags" data-history>‹ Zurück</a><h1>Etiketten drucken</h1>
     <ul class="list">${locs.map((l) => `<li class="row"><span class="thumb">⌂</span><span class="main">
         <div class="title">${esc(l.name)}</div><div class="sub">${esc(l.path)} · ${esc(l.code)}</div></span>
         <button class="btn ghost" data-rm="l:${l.id}" aria-label="Entfernen">✕</button></li>`).join("")}
@@ -1028,7 +1041,7 @@ async function handleReminderClick(e, list) {
 async function viewReminders() {
   const $view = currentView();
   const list = await api("reminders?days=60");
-  $view.innerHTML = `<h1>Erinnerungen</h1>
+  $view.innerHTML = `${backLink("#/", "Suche")}<h1>Erinnerungen</h1>
     <p class="muted small">Fällig und in den nächsten 60 Tagen. Neue Erinnerungen legst du beim Gegenstand an.</p>
     ${list.length ? `<ul class="list">${list.map((r) => reminderRow(r, true)).join("")}</ul>`
       : `<div class="empty">Keine anstehenden Erinnerungen.</div>`}`;
@@ -1081,7 +1094,7 @@ const CSV_TEMPLATE = "\ufeffName;Ort;Tags;Menge;Einheit;Mindestbestand;Barcode;B
 async function viewData() {
   const $view = currentView();
   const stats = await api("stats").catch(() => null);
-  $view.innerHTML = `<h1>Import & Export</h1>
+  $view.innerHTML = `${backLink("#/tags", "Tags")}<h1>Import & Export</h1>
     <h2>Exportieren</h2>
     <div class="card">
       <div class="title">Tabelle (CSV)</div>

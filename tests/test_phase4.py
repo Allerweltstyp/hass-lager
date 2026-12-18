@@ -226,3 +226,12 @@ def test_clear_dates_via_edit(client):
                                            "warranty_until": "2027-05-01"}).json()
     after = client.patch(f"/api/items/{item['id']}", json={"purchase_date": None, "warranty_until": None}).json()
     assert after["purchase_date"] is None and after["warranty_until"] is None
+
+
+def test_index_has_versioned_assets(client):
+    from app import main
+    html = client.get("/").text
+    assert f'src="static/app.js?v={main.ASSET_VERSION}"' in html
+    assert f'href="static/style.css?v={main.ASSET_VERSION}"' in html
+    assert "no-store" in client.get("/").headers["cache-control"]
+    assert client.get(f"/static/app.js?v={main.ASSET_VERSION}").status_code == 200

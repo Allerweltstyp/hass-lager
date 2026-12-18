@@ -52,6 +52,10 @@ input:focus, textarea:focus { outline: 2px solid var(--accent); border-color: tr
 .chip.warn { background: var(--warn-bg); color: var(--warn); }
 .chip .x { margin-left: 4px; opacity: .7; }
 
+.back { display: inline-flex; align-items: center; min-height: 40px; padding: 4px 12px 4px 8px; margin: 0 0 6px -8px;
+  border-radius: 10px; color: var(--accent); font-weight: 600; text-decoration: none; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.back:active { background: var(--accent-bg, rgba(0,0,0,.06)); }
 .crumbs { font-size: .85rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 4px; }
 .crumbs a { color: var(--accent); }
 

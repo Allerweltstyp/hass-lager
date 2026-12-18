@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import re
 import sqlite3
@@ -973,9 +974,27 @@ def labels_pdf(
 
 # --- Oberfläche
 
+def _asset_version() -> str:
+    """Prüfsumme über die Oberflächen-Dateien: ändert sich mit jedem Update."""
+    digest = hashlib.sha256()
+    for path in sorted(STATIC_DIR.rglob("*")):
+        if path.is_file() and path.name != "index.html":
+            digest.update(path.relative_to(STATIC_DIR).as_posix().encode())
+            digest.update(path.read_bytes())
+    return digest.hexdigest()[:12]
+
+
+ASSET_VERSION = _asset_version()
+# Versionskennung an Skripte/Styles hängen, damit Browser (v. a. Safari) nach einem Update
+# nicht die alte Oberfläche aus dem Zwischenspeicher nehmen.
+INDEX_HTML = re.sub(r'((?:src|href)="static/[^"?]+)"', rf'\1?v={ASSET_VERSION}"',
+                    (STATIC_DIR / "index.html").read_text("utf-8"))
+
+
 @app.get("/")
 def index():
-    return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+    return Response(INDEX_HTML, media_type="text/html; charset=utf-8",
+                    headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

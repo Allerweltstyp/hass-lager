@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.3
+- **Zurück-Schaltflächen** oben links: vom Gegenstand direkt zu seinem Lagerort, vom Ort zum
+  übergeordneten Ort, beim Bearbeiten „Abbrechen“.
+- Nach Updates lädt der Browser die neue Oberfläche sicher neu (Versionskennung an Skripten).
+  Behebt, dass Safari am Mac noch eine alte Version zeigte – u. a. beim Löschen von Datumsfeldern.
+
 ## 0.4.2
 - Datum löschen mit ✕ funktioniert jetzt auch in Safari (macOS/iOS).
 
