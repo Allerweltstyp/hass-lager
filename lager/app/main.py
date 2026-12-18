@@ -56,6 +56,10 @@ async def only_ingress(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"
+    # Daten nie zwischenspeichern: Safari zeigte sonst nach dem Speichern teils alte Werte an.
+    # Fotos und Etiketten setzen ihre eigene Regel.
+    if request.url.path.startswith("/api/") and "Cache-Control" not in response.headers:
+        response.headers["Cache-Control"] = "no-store"
     return response
 
 

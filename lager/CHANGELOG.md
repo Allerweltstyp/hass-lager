@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.4
+- Datum löschen in Safari am Mac: Daten vom Server werden nicht mehr zwischengespeichert. Safari
+  zeigte nach dem Speichern teils die alten Werte an.
+- Falls der Server ein Datum trotzdem nicht löscht, erscheint statt „Gespeichert“ ein Hinweis.
+
 ## 0.4.3
 - **Zurück-Schaltflächen** oben links: vom Gegenstand direkt zu seinem Lagerort, vom Ort zum
   übergeordneten Ort, beim Bearbeiten „Abbrechen“.

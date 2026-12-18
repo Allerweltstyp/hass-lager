@@ -7,7 +7,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 async function api(path, opts = {}) {
-  const init = { ...opts, headers: { ...(opts.headers || {}) } };
+  // cache: "no-store" – Safari soll nach dem Speichern keine alten Daten aus dem Zwischenspeicher zeigen.
+  const init = { cache: "no-store", ...opts, headers: { ...(opts.headers || {}) } };
   if (opts.json !== undefined) {
     init.body = JSON.stringify(opts.json);
     init.headers["Content-Type"] = "application/json";
@@ -660,7 +661,8 @@ async function viewEdit(id, params) {
           await api(`items/${saved.id}/photos/from-product`, { method: "POST" }).catch(() => toast("Produktbild nicht verfügbar"));
         }
       }
-      toast("Gespeichert");
+      const kept = ["purchase_date", "warranty_until"].filter((k) => body[k] === null && saved[k]);
+      toast(kept.length ? "Achtung: Datum wurde nicht gelöscht" : "Gespeichert");
       if (next) {
         location.hash = "#/new?loc=" + (loc.id ?? "") + "&t=" + Date.now();
       } else if (isNew) {

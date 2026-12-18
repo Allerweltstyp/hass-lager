@@ -235,3 +235,12 @@ def test_index_has_versioned_assets(client):
     assert f'href="static/style.css?v={main.ASSET_VERSION}"' in html
     assert "no-store" in client.get("/").headers["cache-control"]
     assert client.get(f"/static/app.js?v={main.ASSET_VERSION}").status_code == 200
+
+
+def test_api_responses_not_cached(client):
+    _, _, a, _ = _setup(client)
+    assert client.get(f"/api/items/{a['id']}").headers["Cache-Control"] == "no-store"
+    photo = client.get(f"/api/items/{a['id']}").json()["photos"][0]
+    r = client.get(f"/api/photos/{photo['id']}?thumb=true")
+    assert r.status_code == 200
+    assert "immutable" in r.headers["Cache-Control"]
