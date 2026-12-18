@@ -1,6 +1,10 @@
 # Changelog
 
 ## 0.4.0
+- **Eigene Erinnerungen am Gegenstand** (z. B. „Batterie wechseln“, jährlich): Am Stichtag kommt die
+  Erinnerung über Home Assistant; „✓ Erledigt“ schiebt wiederkehrende auf den nächsten Termin.
+  Übersicht unter „🔔 Erinnerungen“ auf der Startseite, neuer Sensor „Erinnerungen fällig“.
+  Datenbank-Migration 4 (mit automatischer Sicherung vorher).
 - **NFC-Tags**: Tag-ID „lager-<Code>“ mit der Home-Assistant-App auf einen Tag schreiben. Beim Scannen
   kommt der Inhalt als Benachrichtigung aufs Handy; ein Tipp öffnet den Ort/Gegenstand in der App.
   Ereignis `lager_tag_scanned` für eigene Automationen, abschaltbar in den Integrationsoptionen.

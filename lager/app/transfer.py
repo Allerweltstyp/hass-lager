@@ -115,6 +115,7 @@ def export_zip(background: BackgroundTasks, conn=Depends(get_db)):
         "item_tags": _rows(conn, "SELECT * FROM item_tags"),
         "photos": _rows(conn, "SELECT * FROM photos ORDER BY id"),
         "history": _rows(conn, "SELECT * FROM history ORDER BY id"),
+        "reminders": _rows(conn, "SELECT * FROM reminders ORDER BY id"),
     }
     manifest = {"format": FORMAT, "version": FORMAT_VERSION, "schema": version,
                 "exported_at": time.time(), "items": len(data["items"]),
@@ -363,6 +364,7 @@ TABLES = {
     "tags": ["id", "name", "color"],
     "item_tags": ["item_id", "tag_id"],
     "history": ["id", "item_id", "user", "action", "detail", "at"],
+    "reminders": ["id", "item_id", "text", "due", "repeat", "created_at"],
 }
 SAFE_PHOTO = re.compile(r"^[0-9a-f]{8,64}$")
 

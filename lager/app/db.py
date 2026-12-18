@@ -96,6 +96,19 @@ MIGRATIONS: list[list[str]] = [
     [
         "DELETE FROM barcode_cache WHERE data = ''",
     ],
+    # 4: Eigene Erinnerungen am Gegenstand (z. B. „Batterie wechseln“, jährlich)
+    [
+        """CREATE TABLE reminders (
+            id INTEGER PRIMARY KEY,
+            item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+            text TEXT NOT NULL,
+            due TEXT NOT NULL,
+            repeat TEXT NOT NULL DEFAULT '',
+            created_at REAL NOT NULL
+        )""",
+        "CREATE INDEX idx_reminders_due ON reminders(due)",
+        "CREATE INDEX idx_reminders_item ON reminders(item_id)",
+    ],
 ]
 
 

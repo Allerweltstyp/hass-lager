@@ -5,7 +5,8 @@
       "locations": { "default": "mdi:home-search-outline" },
       "lent": { "default": "mdi:account-arrow-right-outline" },
       "low_stock": { "default": "mdi:cart-arrow-down" },
-      "warranty": { "default": "mdi:shield-alert-outline" }
+      "warranty": { "default": "mdi:shield-alert-outline" },
+      "reminders": { "default": "mdi:bell-ring-outline" }
     }
   },
   "services": {

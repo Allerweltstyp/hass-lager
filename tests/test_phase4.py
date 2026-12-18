@@ -19,6 +19,8 @@ def _setup(client):
     regal = client.post("/api/locations", json={"name": "Regal 2", "parent_id": keller["id"]}).json()
     a = client.post("/api/items", json={"name": "Akkuschrauber", "location_id": regal["id"], "price": 89.99,
                                         "tags": ["Werkzeug"], "purchase_date": "2024-03-15"}).json()
+    client.post(f"/api/items/{a['id']}/reminders", json={"text": "Akku laden", "due": "2027-01-01",
+                                                         "repeat": "monthly"})
     b = client.post("/api/items", json={"name": "Batterien AA", "location_id": regal["id"], "quantity": 12,
                                         "unit": "Stück", "min_quantity": 4, "lent_to": "Thomas"}).json()
     client.post(f"/api/items/{a['id']}/photos", files={"file": ("a.jpg", _photo(), "image/jpeg")})
@@ -119,6 +121,7 @@ def test_full_export_and_restore(client, tmp_path, monkeypatch):
     assert res == {"items": 2, "locations": 3, "photos": 1}
     item = client.get(f"/api/items/{a['id']}").json()
     assert item["code"] == a["code"] and item["tags"] == ["Werkzeug"]
+    assert [(r["text"], r["repeat"]) for r in item["reminders"]] == [("Akku laden", "monthly")]
     assert [p["name"] for p in item["location_path"]] == ["Haus", "Keller", "Regal 2"]
     assert client.get(f"/api/photos/{item['photos'][0]['id']}?thumb=true").status_code == 200
     assert client.get("/api/items", params={"q": "schrauber"}).json()["total"] == 1  # Suchindex
@@ -149,3 +152,53 @@ def test_panel_path_from_hostname(monkeypatch):
     monkeypatch.delenv("LAGER_PANEL", raising=False)
     monkeypatch.setattr(hass.socket, "gethostname", lambda: "a0d7b954-lager")
     assert hass.panel_path() == "/a0d7b954_lager"
+
+
+def test_next_due():
+    from app.main import next_due
+    d = __import__("datetime").date
+    assert next_due(d(2026, 1, 31), "monthly", d(2026, 1, 31)) == d(2026, 2, 28)
+    assert next_due(d(2026, 1, 31), "monthly", d(2026, 3, 5)) == d(2026, 3, 31)
+    assert next_due(d(2024, 2, 29), "yearly", d(2024, 3, 1)) == d(2025, 2, 28)
+    assert next_due(d(2026, 12, 1), "quarterly", d(2026, 12, 1)) == d(2027, 3, 1)
+    assert next_due(d(2026, 1, 1), "weekly", d(2026, 1, 20)) == d(2026, 1, 22)
+    assert next_due(d(2020, 6, 1), "halfyear", d(2026, 12, 18)) == d(2027, 6, 1)
+
+
+def test_reminders(client):
+    import datetime as dt
+    today = dt.date.today()
+    past = (today - dt.timedelta(days=3)).isoformat()
+    soon = (today + dt.timedelta(days=5)).isoformat()
+    item = client.post("/api/items", json={"name": "Rauchmelder Flur"}).json()
+    r = client.post(f"/api/items/{item['id']}/reminders",
+                    json={"text": "Batterie wechseln", "due": past, "repeat": "yearly"})
+    assert r.status_code == 201
+    client.post(f"/api/items/{item['id']}/reminders", json={"text": "Testknopf drücken", "due": soon})
+    assert client.post(f"/api/items/{item['id']}/reminders",
+                       json={"text": "x", "due": soon, "repeat": "stündlich"}).status_code == 400
+    rems = client.get(f"/api/items/{item['id']}").json()["reminders"]
+    assert [x["text"] for x in rems] == ["Batterie wechseln", "Testknopf drücken"]
+    assert client.get("/api/stats").json()["reminders"] == 2
+
+    due = client.get("/api/ha/summary").json()["reminders"]
+    assert [x["text"] for x in due] == ["Batterie wechseln"] and due[0]["name"] == "Rauchmelder Flur"
+
+    # Erledigt: jährlich -> nächster Termin in der Zukunft; einmalig -> weg
+    after = client.post(f"/api/reminders/{rems[0]['id']}/done").json()
+    nxt = next(x for x in after if x["text"] == "Batterie wechseln")["due"]
+    assert nxt > today.isoformat()
+    after = client.post(f"/api/reminders/{rems[1]['id']}/done").json()
+    assert [x["text"] for x in after] == ["Batterie wechseln"]
+    assert client.get("/api/ha/summary").json()["reminders"] == []
+
+    client.patch(f"/api/reminders/{rems[0]['id']}", json={"text": "Batterie (9V)", "due": soon, "repeat": ""})
+    assert client.get("/api/reminders").json()[0]["text"] == "Batterie (9V)"
+    history = [h["action"] for h in client.get(f"/api/items/{item['id']}").json()["history"]]
+    assert history.count("erledigt") == 2 and "Erinnerung" in history
+    client.delete(f"/api/reminders/{rems[0]['id']}")
+    assert client.get("/api/reminders").json() == []
+    # Löschen des Gegenstands entfernt seine Erinnerungen
+    client.post(f"/api/items/{item['id']}/reminders", json={"text": "y", "due": past})
+    client.delete(f"/api/items/{item['id']}")
+    assert client.get("/api/reminders").json() == []

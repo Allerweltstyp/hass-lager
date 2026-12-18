@@ -282,6 +282,7 @@ async function viewSearch(params) {
   else {
     if (stats.lent) chips.push(`<a class="chip warn" href="#/?filter=lent">${stats.lent} verliehen</a>`);
     if (stats.low_stock) chips.push(`<a class="chip warn" href="#/?filter=low">${stats.low_stock} nachkaufen</a>`);
+    if (stats.reminders) chips.push(`<a class="chip warn" href="#/reminders">🔔 ${stats.reminders} Erinnerung${stats.reminders > 1 ? "en" : ""}</a>`);
   }
   filters.innerHTML = chips.join("");
   filters.onclick = (e) => {
@@ -459,6 +460,9 @@ async function viewItem(id) {
       <button class="btn danger" data-delphoto="${p.id}">Löschen</button></li>`).join("")}</ul>
       <div class="actions"><label class="btn soft">🧾 Beleg hinzufügen<input type="file" accept="image/*" id="add-receipt" hidden></label></div>
       </details>` : `<div class="actions"><label class="btn ghost">🧾 Beleg hinzufügen<input type="file" accept="image/*" id="add-receipt" hidden></label></div>`}
+    <h2>Erinnerungen</h2>
+    ${it.reminders.length ? `<ul class="list">${it.reminders.map(reminderRow).join("")}</ul>` : ""}
+    <div class="actions"><button class="btn ghost" id="add-rem">🔔 Erinnerung hinzufügen</button></div>
     <h2>Verlauf</h2>
     <ul class="list">${it.history.map((h) => `<li class="row"><span class="main"><div>${esc(h.action)}${h.detail ? ": " + esc(h.detail) : ""}</div>
       <div class="sub">${esc(h.user)} · ${fmtDateTime(h.at)}</div></span></li>`).join("")}</ul>
@@ -475,6 +479,12 @@ async function viewItem(id) {
     route();
   };
   document.getElementById("label-item").onclick = () => labelQueue.add("i", [it.id]);
+  document.getElementById("add-rem").onclick = async () => {
+    const data = await reminderDlg();
+    if (!data) return;
+    try { await api(`items/${id}/reminders`, { method: "POST", json: data }); route(); } catch (e) { toast(e.message); }
+  };
+  $view.addEventListener("click", (e) => handleReminderClick(e, it.reminders));
   document.getElementById("add-photo").onchange = (e) => upload(e.target.files, "photo");
   document.getElementById("add-receipt").onchange = (e) => upload(e.target.files, "receipt");
   document.getElementById("move").onclick = async () => {
@@ -935,6 +945,81 @@ async function viewLabels() {
 }
 
 
+// ---------------------------------------------------------------- Erinnerungen
+
+const REPEATS = { "": "einmalig", weekly: "wöchentlich", monthly: "monatlich", quarterly: "vierteljährlich",
+  halfyear: "halbjährlich", yearly: "jährlich" };
+const isoToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const fmtIso = (d) => d ? d.split("-").reverse().join(".") : "";
+
+function reminderRow(r, withItem = false) {
+  const today = isoToday();
+  const state = r.due < today ? `<span class="badge low">überfällig</span>` : r.due === today ? `<span class="badge low">heute</span>` : "";
+  return `<li class="row"><span class="main">
+      ${withItem ? `<a href="#/item/${r.item_id}"><div class="title">${esc(r.name)}</div></a>` : ""}
+      <div>🔔 ${esc(r.text)} ${state}</div>
+      <div class="sub">${fmtIso(r.due)}${r.repeat ? " · " + REPEATS[r.repeat] : ""}${withItem && r.location ? " · " + esc(r.location) : ""}</div></span>
+    <button class="btn soft" data-rem-done="${r.id}" title="Erledigt">✓</button>
+    <button class="btn ghost" data-rem-edit="${r.id}" aria-label="Bearbeiten">✎</button>
+    <button class="btn danger" data-rem-del="${r.id}" aria-label="Löschen">✕</button></li>`;
+}
+
+function reminderDlg(r = null) {
+  return new Promise((resolve) => {
+    const dlg = document.getElementById("ask");
+    dlg.innerHTML = `<form method="dialog" class="ask edit"><h3>${r ? "Erinnerung ändern" : "Neue Erinnerung"}</h3>
+      <label for="rem-text">Woran erinnern?</label>
+      <input id="rem-text" maxlength="200" placeholder="z. B. Batterie wechseln, prüfen lassen…" value="${esc(r?.text || "")}" required>
+      <label for="rem-due">Wann?</label><input id="rem-due" type="date" value="${esc(r?.due || "")}" required>
+      <label for="rem-repeat">Wiederholen</label>
+      <select id="rem-repeat">${Object.entries(REPEATS).map(([k, v]) =>
+        `<option value="${k}" ${(r?.repeat || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+      <p class="muted small">Am Stichtag kommt die Erinnerung über Home Assistant (Lager-Integration).
+        „✓ Erledigt“ schiebt wiederkehrende Erinnerungen auf den nächsten Termin.</p>
+      <div class="actions end"><button class="btn ghost" value="cancel" formnovalidate>Abbrechen</button>
+        <button class="btn" value="ok">Speichern</button></div></form>`;
+    dlg.onclose = () => resolve(dlg.returnValue === "ok" ? {
+      text: dlg.querySelector("#rem-text").value.trim(), due: dlg.querySelector("#rem-due").value,
+      repeat: dlg.querySelector("#rem-repeat").value } : null);
+    dlg.returnValue = "";
+    dlg.showModal();
+    dlg.querySelector("#rem-text").focus();
+  });
+}
+
+async function handleReminderClick(e, list) {
+  const done = e.target.closest("[data-rem-done]");
+  const edit = e.target.closest("[data-rem-edit]");
+  const del = e.target.closest("[data-rem-del]");
+  if (!done && !edit && !del) return;
+  try {
+    if (done) {
+      const r = list.find((x) => x.id === Number(done.dataset.remDone));
+      await api(`reminders/${r.id}/done`, { method: "POST" });
+      toast(r.repeat ? "Erledigt – nächster Termin gesetzt" : "Erledigt");
+    } else if (edit) {
+      const r = list.find((x) => x.id === Number(edit.dataset.remEdit));
+      const data = await reminderDlg(r);
+      if (!data) return;
+      await api("reminders/" + r.id, { method: "PATCH", json: data });
+    } else {
+      if (!await confirmDlg("Erinnerung löschen?")) return;
+      await api("reminders/" + del.dataset.remDel, { method: "DELETE" });
+    }
+    route();
+  } catch (err) { toast(err.message); }
+}
+
+async function viewReminders() {
+  const $view = currentView();
+  const list = await api("reminders?days=60");
+  $view.innerHTML = `<h1>Erinnerungen</h1>
+    <p class="muted small">Fällig und in den nächsten 60 Tagen. Neue Erinnerungen legst du beim Gegenstand an.</p>
+    ${list.length ? `<ul class="list">${list.map((r) => reminderRow(r, true)).join("")}</ul>`
+      : `<div class="empty">Keine anstehenden Erinnerungen.</div>`}`;
+  $view.addEventListener("click", (e) => handleReminderClick(e, list));
+}
+
 // ---------------------------------------------------------------- Direktlink per Code
 
 async function openCode(code) {
@@ -1095,6 +1180,7 @@ async function route() {
     else if (parts[0] === "box") await viewBox(Number(parts[1]));
     else if (parts[0] === "labels") await viewLabels();
     else if (parts[0] === "data") await viewData();
+    else if (parts[0] === "reminders") await viewReminders();
     else if (parts[0] === "code") await openCode(parts[1] || "");
     else location.hash = "#/";
   } catch (e) {

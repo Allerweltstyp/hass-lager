@@ -31,6 +31,9 @@ def summary(**over):
                        "quantity": 1, "min_quantity": 4, "unit": "Stück"}],
         "warranty": [{"id": 3, "name": "Waschmaschine", "code": "G-CCCCCC", "location": "Haus › Bad",
                       "warranty_until": "2027-01-01"}],
+        "reminders": [{"id": 7, "item_id": 4, "name": "Rauchmelder Flur", "code": "G-DDDDDD",
+                       "location": "Haus › Flur", "text": "Batterie wechseln", "due": "2026-12-01",
+                       "repeat": "yearly"}],
     }
     data.update(over)
     return data
@@ -99,6 +102,8 @@ async def test_sensors(hass: HomeAssistant, setup):
     assert state(hass, "lent").attributes["gegenstaende"][0]["an"] == "Thomas"
     assert state(hass, "low_stock").state == "1"
     assert state(hass, "warranty").attributes["gegenstaende"][0]["garantie_bis"] == "2027-01-01"
+    assert state(hass, "reminders").state == "1"
+    assert state(hass, "reminders").attributes["gegenstaende"][0]["erinnerung"] == "Batterie wechseln"
 
 
 async def test_shopping_list_once(hass: HomeAssistant, setup):
@@ -120,10 +125,17 @@ async def test_reminders_once(hass: HomeAssistant, setup):
     msg = setup["notify"][0].data["message"]
     assert "Akkuschrauber ist seit 40 Tagen an Thomas verliehen" in msg
     assert "Garantie für Waschmaschine endet am 01.01.2027" in msg
+    assert "Rauchmelder Flur: Batterie wechseln (fällig 01.12.2026)." in msg
     assert setup["pn"].call_count == 1
-    assert {e.data["type"] for e in setup["events"]} == {"lent", "warranty"}
+    assert {e.data["type"] for e in setup["events"]} == {"lent", "warranty", "reminder"}
     await coordinator.async_check_reminders()
     assert len(setup["notify"]) == 1
+    # erledigt und neu fällig (neues Datum) -> erneute Erinnerung
+    rem = {**summary()["reminders"][0], "due": "2027-12-01"}
+    with patch.object(coordinator.api, "summary", return_value=summary(reminders=[rem])):
+        await coordinator.async_refresh()
+    await coordinator.async_check_reminders()
+    assert len(setup["notify"]) == 2 and "fällig 01.12.2027" in setup["notify"][1].data["message"]
 
 
 async def test_find_and_speech(hass: HomeAssistant, setup, aioclient_mock):

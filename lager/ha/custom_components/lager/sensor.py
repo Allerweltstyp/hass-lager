@@ -46,6 +46,10 @@ SENSORS = [
                            items=lambda d: [_low(i) for i in d["low_stock"]]),
     LagerSensorDescription(key="warranty", translation_key="warranty", value=lambda d: len(d["warranty"]),
                            items=lambda d: [_warranty(i) for i in d["warranty"]]),
+    LagerSensorDescription(key="reminders", translation_key="reminders",
+                           value=lambda d: len(d.get("reminders", [])),
+                           items=lambda d: [{"name": r["name"], "erinnerung": r["text"], "faellig": r["due"],
+                                             "ort": r["location"]} for r in d.get("reminders", [])]),
 ]
 
 

@@ -13,8 +13,8 @@ Home-Assistant-Anmeldung (Ingress) erreichbar.
       QR-Etiketten für A4-Bögen, Kisten-Modus
 - [x] **Phase 3 – Home Assistant:** Assist („Wo ist …?“), Sensoren, Einkaufsliste,
       Erinnerungen für Verleih und Garantie
-- [x] **Phase 4a – NFC und Import/Export:** NFC-Tags mit Benachrichtigung, CSV/ZIP-Export,
-      CSV-Import mit Vorschau, Wiederherstellen
+- [x] **Phase 4a – NFC, Import/Export, Erinnerungen:** NFC-Tags mit Benachrichtigung, CSV/ZIP-Export,
+      CSV-Import mit Vorschau, Wiederherstellen, eigene (wiederkehrende) Erinnerungen
 - [ ] **Phase 4b – KI:** Foto-Erkennung per KI (mit Kostenlimit)
 
 ## Installation

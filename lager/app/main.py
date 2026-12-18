@@ -242,6 +242,37 @@ class QuantityIn(BaseModel):
     set: int | None = Field(default=None, ge=0)
 
 
+REPEATS = {"": None, "weekly": (0, 7), "monthly": (1, 0), "quarterly": (3, 0), "halfyear": (6, 0),
+           "yearly": (12, 0)}
+
+
+class ReminderIn(BaseModel):
+    text: str = Field(min_length=1, max_length=200)
+    due: dt.date
+    repeat: str = ""
+
+
+def next_due(due: dt.date, repeat: str, after: dt.date) -> dt.date:
+    """Nächster Termin einer wiederkehrenden Erinnerung, der nach `after` liegt."""
+    months, days = REPEATS[repeat]
+    start, n = due, 0
+    while due <= after:
+        n += 1
+        if days:
+            due = start + dt.timedelta(days=days * n)
+        else:
+            m = start.month - 1 + months * n
+            year, month = start.year + m // 12, m % 12 + 1
+            last = (dt.date(year + month // 12, month % 12 + 1, 1) - dt.timedelta(days=1)).day
+            due = dt.date(year, month, min(start.day, last))
+    return due
+
+
+def reminders_of(conn, item_id: int) -> list[dict]:
+    return [dict(r) for r in conn.execute(
+        "SELECT id, text, due, repeat FROM reminders WHERE item_id = ? ORDER BY due, id", (item_id,))]
+
+
 class TagPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     color: str | None = None
@@ -266,6 +297,9 @@ def stats(conn=Depends(get_db)):
             "SELECT COUNT(*) FROM items WHERE quantity IS NOT NULL "
             "AND min_quantity IS NOT NULL AND quantity < min_quantity"
         ),
+        # fällig oder in den nächsten 7 Tagen
+        "reminders": conn.execute("SELECT COUNT(*) FROM reminders WHERE due <= ?",
+                                  ((dt.date.today() + dt.timedelta(days=7)).isoformat(),)).fetchone()[0],
     }
 
 
@@ -294,6 +328,13 @@ def ha_summary(warranty_days: int = 30, conn=Depends(get_db)):
             {**base(r), "quantity": r["quantity"], "min_quantity": r["min_quantity"], "unit": r["unit"]}
             for r in rows("SELECT * FROM items WHERE quantity IS NOT NULL AND min_quantity IS NOT NULL "
                           "AND quantity < min_quantity ORDER BY name COLLATE NOCASE")
+        ],
+        "reminders": [
+            {"id": r["id"], "item_id": r["item_id"], "name": r["name"], "code": r["code"],
+             "location": path_text(locs, r["location_id"]), "text": r["text"], "due": r["due"],
+             "repeat": r["repeat"]}
+            for r in rows("SELECT r.*, i.name, i.code, i.location_id FROM reminders r JOIN items i ON i.id = r.item_id "
+                          "WHERE r.due <= ? ORDER BY r.due", (today.isoformat(),))
         ],
         "warranty": [
             {**base(r), "warranty_until": r["warranty_until"]}
@@ -551,6 +592,7 @@ def get_item(item_id: int, conn=Depends(get_db)):
             "SELECT id, kind FROM photos WHERE item_id = ? ORDER BY position, id", (item_id,)
         )
     ]
+    result["reminders"] = reminders_of(conn, item_id)
     result["history"] = [
         dict(h)
         for h in conn.execute(
@@ -635,6 +677,75 @@ def delete_item(item_id: int, conn=Depends(get_db)):
         conn.execute("DELETE FROM items WHERE id = ?", (item_id,))
     for n in names:
         images.delete_photo(db.PHOTO_DIR, n)
+
+
+# --- Erinnerungen
+
+def _check_repeat(repeat: str) -> None:
+    if repeat not in REPEATS:
+        raise HTTPException(400, "Unbekannte Wiederholung")
+
+
+@app.post("/api/items/{item_id}/reminders", status_code=201)
+def add_reminder(item_id: int, data: ReminderIn, request: Request, conn=Depends(get_db)):
+    _check_repeat(data.repeat)
+    with tx(conn):
+        if not conn.execute("SELECT 1 FROM items WHERE id = ?", (item_id,)).fetchone():
+            raise HTTPException(404, "Gegenstand nicht gefunden")
+        conn.execute("INSERT INTO reminders (item_id, text, due, repeat, created_at) VALUES (?, ?, ?, ?, ?)",
+                     (item_id, data.text.strip(), data.due.isoformat(), data.repeat, time.time()))
+        log(conn, item_id, current_user(request), "Erinnerung", f"{data.text.strip()} ({data.due:%d.%m.%Y})")
+    return reminders_of(conn, item_id)
+
+
+@app.patch("/api/reminders/{rid}")
+def update_reminder(rid: int, data: ReminderIn, conn=Depends(get_db)):
+    _check_repeat(data.repeat)
+    with tx(conn):
+        row = conn.execute("SELECT item_id FROM reminders WHERE id = ?", (rid,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Erinnerung nicht gefunden")
+        conn.execute("UPDATE reminders SET text = ?, due = ?, repeat = ? WHERE id = ?",
+                     (data.text.strip(), data.due.isoformat(), data.repeat, rid))
+    return reminders_of(conn, row["item_id"])
+
+
+@app.post("/api/reminders/{rid}/done")
+def reminder_done(rid: int, request: Request, conn=Depends(get_db)):
+    """Erledigt: Wiederkehrende rücken zum nächsten Termin vor, einmalige verschwinden."""
+    with tx(conn):
+        row = conn.execute("SELECT * FROM reminders WHERE id = ?", (rid,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Erinnerung nicht gefunden")
+        if row["repeat"] in REPEATS and row["repeat"]:
+            nxt = next_due(dt.date.fromisoformat(row["due"]), row["repeat"], dt.date.today())
+            conn.execute("UPDATE reminders SET due = ? WHERE id = ?", (nxt.isoformat(), rid))
+            detail = f"{row['text']} – nächster Termin {nxt:%d.%m.%Y}"
+        else:
+            conn.execute("DELETE FROM reminders WHERE id = ?", (rid,))
+            detail = row["text"]
+        log(conn, row["item_id"], current_user(request), "erledigt", detail)
+    return reminders_of(conn, row["item_id"])
+
+
+@app.delete("/api/reminders/{rid}", status_code=204)
+def delete_reminder(rid: int, conn=Depends(get_db)):
+    with tx(conn):
+        conn.execute("DELETE FROM reminders WHERE id = ?", (rid,))
+
+
+@app.get("/api/reminders")
+def list_reminders(days: int = 30, conn=Depends(get_db)):
+    """Fällige und demnächst fällige Erinnerungen (für die Startseite)."""
+    until = (dt.date.today() + dt.timedelta(days=max(0, min(days, 366)))).isoformat()
+    locs = load_locations(conn)
+    return [
+        {"id": r["id"], "item_id": r["item_id"], "name": r["name"], "text": r["text"], "due": r["due"],
+         "repeat": r["repeat"], "location": path_text(locs, r["location_id"])}
+        for r in conn.execute(
+            "SELECT r.*, i.name, i.location_id FROM reminders r JOIN items i ON i.id = r.item_id "
+            "WHERE r.due <= ? ORDER BY r.due, r.id", (until,))
+    ]
 
 
 # --- Fotos

@@ -84,6 +84,10 @@ class LagerCoordinator(DataUpdateCoordinator[dict]):
             date = ".".join(reversed(i["warranty_until"].split("-")))
             result.append({"key": f"warranty:{i['id']}:{i['warranty_until']}", "type": "warranty", "item_id": i["id"],
                            "name": i["name"], "text": f"Die Garantie für {i['name']} endet am {date}."})
+        for r in data.get("reminders", []):
+            date = ".".join(reversed(r["due"].split("-")))
+            result.append({"key": f"custom:{r['id']}:{r['due']}", "type": "reminder", "item_id": r["item_id"],
+                           "name": r["name"], "text": f"{r['name']}: {r['text']} (fällig {date})."})
         return result
 
     async def async_check_reminders(self, *_args) -> None:

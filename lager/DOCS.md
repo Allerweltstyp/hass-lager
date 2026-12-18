@@ -77,6 +77,15 @@ erstellen → Speichern.** Danach versteht Assist (auch per Sprache) z. B.:
 Hinweis: Diese Sätze haben Vorrang vor den eingebauten Assist-Sätzen. „Wo ist Papa?“ würde
 also ebenfalls im Lager gesucht. Wer das nicht möchte, kann die Automation anpassen.
 
+## Erinnerungen am Gegenstand
+
+Gegenstand öffnen → **🔔 Erinnerung hinzufügen**: Text (z. B. „Batterie wechseln“), Datum und
+optional eine Wiederholung (wöchentlich bis jährlich). Am Stichtag kommt die Erinnerung über die
+Lager-Integration – zusammen mit den Verleih- und Garantie-Erinnerungen (täglich um 10 Uhr,
+an die eingestellten Benachrichtigungen). **✓ Erledigt** schiebt eine wiederkehrende Erinnerung
+auf den nächsten Termin, eine einmalige verschwindet. Fällige und bald fällige Erinnerungen
+zeigt die Startseite als „🔔 Erinnerungen“.
+
 ## NFC-Tags
 
 Für Kisten, Schränke oder Gegenstände: Handy an den Tag halten → der Inhalt kommt als
