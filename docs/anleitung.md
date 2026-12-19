@@ -31,7 +31,7 @@ Unten ist eine Leiste mit fünf Bereichen:
 | **⌂ Orte** | Die Struktur deines Hauses: Räume, Regale, Kisten |
 | **⌕ Suchen** (Mitte) | Startseite: Suche, zuletzt geänderte Dinge und Hinweise |
 | **＋ Neu** | Einen Gegenstand erfassen |
-| **# Tags** | Stichwörter verwalten, außerdem **Etiketten drucken** und **Import & Export** |
+| **# Tags** | Stichwörter verwalten, außerdem **Etiketten drucken**, **Archiv** und **Import & Export** |
 
 <p>
 <img src="bilder/01-suche.png" width="260" alt="Startseite mit Suche und Hinweisen">
@@ -208,6 +208,37 @@ halbjährlich, jährlich).
 <img src="bilder/17-erinnerungen.png" width="260" alt="Übersicht der Erinnerungen">
 </p>
 
+### Etwas ist aufgebraucht, verkauft oder kaputt: das Archiv
+
+Löschen ist endgültig. Für Dinge, die du **nicht mehr hast, aber mal hattest**, gibt es das Archiv:
+
+1. Gegenstand öffnen → ganz unten **🗄 Archivieren**.
+2. Grund wählen: verbraucht, verkauft, verschenkt, entsorgt, kaputt, verloren oder ohne Grund.
+
+Der Gegenstand verschwindet dann aus seinem Ort, aus der Suche, aus „nachkaufen“, aus den Erinnerungen und
+aus Home Assistant. Name, Fotos, Barcode, Kaufdaten und Verlauf bleiben aber erhalten.
+
+<p>
+<img src="bilder/24-archivieren.png" width="260" alt="Gegenstand archivieren">
+<img src="bilder/26-archiv.png" width="260" alt="Das Archiv">
+</p>
+
+**Wieder beschafft?** Zum Beispiel Grillanzünder, die du jedes Frühjahr neu kaufst:
+
+- **Barcode der neuen Packung scannen**. Die App findet den archivierten Eintrag.
+  Oder suchen: Die Suche zeigt „… weitere im Archiv“.
+- **↩ Aus dem Archiv holen** schlägt den früheren Ort vor („Nach Vorratsregal“). Du kannst auch einen
+  anderen Ort wählen. Bei gezählten Dingen fragt die App nach der neuen Menge.
+- Im **Kisten-Modus** kommt ein gescannter archivierter Gegenstand direkt zurück in die Kiste.
+
+<p>
+<img src="bilder/25-archiv-gegenstand.png" width="260" alt="Archivierter Gegenstand mit Zurückholen-Schaltfläche">
+<img src="bilder/27-suche-archiv-hinweis.png" width="260" alt="Suche weist auf Treffer im Archiv hin">
+</p>
+
+Das ganze Archiv findest du unter **Tags → 🗄 Archiv**. Im Tabellen-Export stehen archivierte Dinge mit
+Datum, Grund und letztem Ort. So weißt du auch später noch, was du wann verkauft hast.
+
 ### Umräumen
 
 - **Einen Gegenstand** umräumen: Gegenstand öffnen → **Verschieben** → neuen Ort wählen. Im Auswahlfenster
@@ -367,7 +398,8 @@ Die Seite einmal neu laden. Am Mac in Safari erzwingt **Wahltaste + Befehl + R**
 Zwischenspeicher.
 
 **Ich habe aus Versehen etwas gelöscht.**
-Ein gelöschter Gegenstand ist weg, deshalb fragt die App vorher nach. Wiederherstellen lässt er
+Ein gelöschter Gegenstand ist weg, deshalb fragt die App vorher nach. Für Dinge, die du nur nicht mehr
+hast, ist **Archivieren** die bessere Wahl, das lässt sich rückgängig machen. Wiederherstellen lässt er
 sich nur aus einem Home-Assistant-Backup oder einem eigenen Export. Regelmäßige Backups lohnen sich.
 
 **Wie viel Platz brauchen die Fotos?**

@@ -89,6 +89,17 @@ an die eingestellten Benachrichtigungen). **✓ Erledigt** schiebt eine wiederke
 auf den nächsten Termin, eine einmalige verschwindet. Fällige und bald fällige Erinnerungen
 zeigt die Startseite als „🔔 Erinnerungen“.
 
+## Archiv
+
+Für Dinge, die du nicht mehr hast: Gegenstand öffnen → ganz unten **🗄 Archivieren** und einen Grund
+wählen (verbraucht, verkauft, verschenkt …). Archivierte Dinge zählen nirgends mehr mit – nicht in
+Orten, Suche, Nachkaufen, Erinnerungen und Home Assistant –, bleiben aber mit Fotos, Barcode und Verlauf
+erhalten. Das Archiv steht unter **Tags → 🗄 Archiv**; die Suche weist auf Treffer im Archiv hin.
+
+**↩ Aus dem Archiv holen** schlägt den früheren Ort vor und fragt bei gezählten Dingen nach der neuen
+Menge. Praktisch für Verbrauchsmaterial: Barcode scannen → der archivierte Eintrag erscheint → zurückholen.
+Im Kisten-Modus kommt ein gescannter archivierter Gegenstand direkt in die Kiste.
+
 ## NFC-Tags
 
 Für Kisten, Schränke oder Gegenstände: Handy an den Tag halten → der Inhalt kommt als

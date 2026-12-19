@@ -113,6 +113,14 @@ MIGRATIONS: list[list[str]] = [
     [
         "DROP TABLE IF EXISTS barcode_cache",
     ],
+    # 6: Archiv für Dinge, die man nicht mehr hat (verbraucht, verkauft …) – zum Zurückholen
+    [
+        "ALTER TABLE items ADD COLUMN archived_at REAL",
+        "ALTER TABLE items ADD COLUMN archived_reason TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE items ADD COLUMN archived_from TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE items ADD COLUMN archived_location_id INTEGER",
+        "CREATE INDEX idx_items_archived ON items(archived_at)",
+    ],
 ]
 
 

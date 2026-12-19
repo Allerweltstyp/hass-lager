@@ -153,11 +153,13 @@ function itemRow(it) {
   const img = it.photo_id
     ? `<img class="thumb" loading="lazy" src="${photoUrl(it.photo_id, true)}" alt="">`
     : `<span class="thumb">▢</span>`;
-  const sub = [it.location || "ohne Ort", it.lent_to ? "verliehen an " + it.lent_to : ""]
+  const sub = (it.archived_at
+    ? ["🗄 archiviert" + (it.archived_reason ? ` (${it.archived_reason})` : ""), it.archived_from ? "zuletzt in " + it.archived_from : ""]
+    : [it.location || "ohne Ort", it.lent_to ? "verliehen an " + it.lent_to : ""])
     .filter(Boolean).map(esc).join(" · ");
   return `<li><a class="row" href="#/item/${it.id}">${img}
     <span class="main"><div class="title">${esc(it.name)}</div><div class="sub">${sub}</div></span>
-    ${qtyBadge(it)}</a></li>`;
+    ${it.archived_at ? "" : qtyBadge(it)}</a></li>`;
 }
 
 // Zurück-Schaltfläche oben links: zum übergeordneten Ort bzw. zur vorigen Seite
@@ -190,7 +192,8 @@ function ask({ title, text = "", input = false, value = "", placeholder = "", bu
         `<button class="btn ${b.cls || ""}" value="${i}">${esc(b.label)}</button>`).join("")}</div></form>`;
     const field = dlg.querySelector("#ask-in");
     dlg.onclose = () => {
-      const b = buttons[Number(dlg.returnValue)];
+      // Ohne Auswahl geschlossen (Escape, Wischen): returnValue ist leer – nicht als erste Schaltfläche werten!
+      const b = dlg.returnValue === "" ? null : buttons[Number(dlg.returnValue)];
       resolve(b && b.value !== undefined ? (input && b.value === true ? field.value : b.value) : null);
     };
     dlg.returnValue = "";
@@ -205,6 +208,77 @@ const confirmDlg = (title, text, okLabel = "Löschen") =>
   ask({ title, text, buttons: [{ label: "Abbrechen", cls: "ghost", value: false }, { label: okLabel, cls: "danger", value: true }] });
 const promptDlg = (title, value = "", placeholder = "") =>
   ask({ title, input: true, value, placeholder, buttons: [{ label: "Abbrechen", cls: "ghost" }, { label: "OK", value: true }] });
+
+// ---------------------------------------------------------------- Archiv
+
+const ARCHIVE_REASONS = ["verbraucht", "verkauft", "verschenkt", "entsorgt", "kaputt", "verloren"];
+
+async function archiveDlg(it) {
+  const reason = await ask({ title: `„${it.name}“ ins Archiv legen?`,
+    text: "Für Dinge, die du nicht mehr hast. Der Eintrag verschwindet aus Orten, Suche und Hinweisen, "
+      + "bleibt aber mit Fotos und Verlauf erhalten und lässt sich jederzeit zurückholen. Warum?",
+    buttons: [...ARCHIVE_REASONS.map((r) => ({ label: r[0].toUpperCase() + r.slice(1), cls: "soft", value: r })),
+      { label: "Ohne Grund", cls: "soft", value: "" }, { label: "Abbrechen", cls: "ghost" }] });
+  if (reason === null) return null;
+  return api(`items/${it.id}/archive`, { method: "POST", json: { reason } });
+}
+
+// Aus dem Archiv holen: Ort wählen (früherer Ort vorgeschlagen) und bei gezählten Dingen die Menge.
+async function restoreDlg(it, target) {
+  let locId;
+  if (target !== undefined) locId = target;
+  else {
+    const prev = (await locations(true)).find((l) => l.id === it.archived_location_id);
+    const choice = prev ? await ask({ title: `„${it.name}“ zurückholen`, text: "Wohin kommt es?",
+      buttons: [{ label: "Abbrechen", cls: "ghost" }, { label: "Anderer Ort…", cls: "soft", value: "pick" },
+        { label: "Nach „" + prev.name + "“", value: "prev" }] }) : "pick";
+    if (!choice) return null;
+    if (choice === "prev") locId = prev.id;
+    else {
+      const r = await pickLocation();
+      if (r === undefined) return null;
+      locId = r.id ?? null;
+    }
+  }
+  let quantity = null;
+  if (it.quantity !== null && it.quantity !== undefined) {
+    const q = await ask({ title: "Wie viele hast du jetzt?", input: true, value: String(Math.max(it.min_quantity || 1, 1)),
+      buttons: [{ label: "Abbrechen", cls: "ghost" }, { label: "Zurückholen", value: true }] });
+    if (q === null) return null;
+    quantity = Math.max(0, parseInt(q, 10) || 0);
+  }
+  return api(`items/${it.id}/restore`, { method: "POST", json: { location_id: locId, quantity } });
+}
+
+async function viewArchive(params) {
+  const $view = currentView();
+  const q = params.get("q") || "";
+  $view.innerHTML = `${backLink("#/tags", "Tags")}<h1>🗄 Archiv</h1>
+    <p class="muted small">Dinge, die du nicht mehr hast. Brauchst du etwas wieder, öffne es und tippe
+      auf „Aus dem Archiv holen“ – Name, Fotos, Barcode und Verlauf sind noch da.</p>
+    <div class="search"><input id="q" type="search" placeholder="Im Archiv suchen…" value="${esc(q)}" autocomplete="off" enterkeyhint="search"></div>
+    <div id="results"></div>`;
+  const input = document.getElementById("q");
+  let seq = 0;
+  const run = async () => {
+    const my = ++seq;
+    const data = await api("items?" + new URLSearchParams({ q: input.value.trim(), archived: "true", limit: 200 }));
+    const box = $view.querySelector("#results");
+    if (my !== seq || !box) return;
+    box.innerHTML = data.total
+      ? `<h2>${data.total} im Archiv</h2><ul class="list">${data.items.map(itemRow).join("")}</ul>`
+      : `<div class="empty">${input.value.trim() ? "Nichts gefunden." : "Das Archiv ist leer. Archivieren kannst du unten auf der Seite eines Gegenstands."}</div>`;
+  };
+  let timer;
+  input.oninput = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      history.replaceState(null, "", "#/archive" + (input.value.trim() ? "?q=" + encodeURIComponent(input.value.trim()) : ""));
+      run();
+    }, 200);
+  };
+  await run();
+}
 
 function subtree(all, rootId) {
   const ids = new Set([rootId]);
@@ -314,6 +388,8 @@ async function viewSearch(params) {
     location.hash = "#/?" + params.toString();
   };
 
+  const archiveHint = (n) => n && !filter ? `<div class="actions"><a class="btn ghost" href="#/archive?q=${
+    encodeURIComponent(input.value.trim())}">🗄 ${n} ${n > 1 ? "weitere" : "weiterer"} im Archiv</a></div>` : "";
   let seq = 0;
   const run = async () => {
     const my = ++seq;
@@ -327,14 +403,14 @@ async function viewSearch(params) {
     const box = $view.querySelector("#results");
     if (!box) return;
     if (!data.total) {
-      box.innerHTML = stats.items === 0
+      box.innerHTML = stats.items === 0 && !searching
         ? `<div class="empty">Noch nichts erfasst.<br><br><a class="btn" href="#/loc">Orte anlegen</a>
              <a class="btn soft" href="#/new">Gegenstand erfassen</a></div>`
-        : `<div class="empty">Nichts gefunden.</div>`;
+        : `<div class="empty">Nichts gefunden.</div>${archiveHint(data.other)}`;
       return;
     }
     box.innerHTML = `<h2>${searching ? data.total + " Treffer" : "Zuletzt geändert"}</h2>
-      <ul class="list">${data.items.map(itemRow).join("")}</ul>`;
+      <ul class="list">${data.items.map(itemRow).join("")}</ul>${archiveHint(data.other)}`;
   };
   let timer;
   input.oninput = () => {
@@ -458,20 +534,25 @@ async function viewItem(id) {
     ["Verliehen an", it.lent_to && `${it.lent_to} (seit ${fmtDate(it.lent_at)})`],
     ["Code", it.code],
   ].filter(([, v]) => v);
+  const archived = it.archived_at !== null && it.archived_at !== undefined;
   $view.innerHTML = `
-    ${it.location_path.length ? backToLoc(it.location_path) : `<a class="back" href="#/" data-history>‹ Zurück</a>`}
-    ${it.location_path.length ? crumbs(it.location_path, true) : `<div class="crumbs">ohne Ort</div>`}
+    ${archived ? backLink("#/archive", "Archiv") : it.location_path.length ? backToLoc(it.location_path) : `<a class="back" href="#/" data-history>‹ Zurück</a>`}
+    ${archived ? `<div class="crumbs">im Archiv</div>` : it.location_path.length ? crumbs(it.location_path, true) : `<div class="crumbs">ohne Ort</div>`}
     <h1>${esc(it.name)}</h1>
+    ${archived ? `<div class="card archived"><div class="title">🗄 Im Archiv</div>
+      <div class="muted small">seit ${fmtDate(it.archived_at)}${it.archived_reason ? " · " + esc(it.archived_reason) : ""}${
+        it.archived_from ? " · zuletzt in " + esc(it.archived_from) : ""}</div>
+      <div class="actions"><button class="btn" id="restore">↩ Aus dem Archiv holen</button></div></div>` : ""}
     ${it.tags.length ? `<div class="chips">${it.tags.map((t) => `<a class="chip" href="#/?tag=${encodeURIComponent(t)}">#${esc(t)}</a>`).join("")}</div>` : ""}
     ${photos ? `<div class="gallery">${photos}</div>` : ""}
     <div class="actions">
       <label class="btn soft">📷 Foto<input type="file" accept="image/*" id="add-photo" hidden multiple></label>
-      <button class="btn soft" id="move">Verschieben</button>
+      ${archived ? "" : `<button class="btn soft" id="move">Verschieben</button>`}
       <a class="btn ghost" href="#/item/${it.id}/edit">Bearbeiten</a>
       <button class="btn ghost" id="label-item">🏷 Etikett</button>
       <button class="btn ghost" data-nfc="${esc(it.code)}" data-name="${esc(it.name)}">📶 NFC-Tag</button>
     </div>
-    ${it.quantity !== null ? `<div class="card qty"><button class="btn soft" data-d="-1" aria-label="weniger">−</button>
+    ${it.quantity !== null && !archived ? `<div class="card qty"><button class="btn soft" data-d="-1" aria-label="weniger">−</button>
       <span class="n" id="qty">${it.quantity}</span><button class="btn soft" data-d="1" aria-label="mehr">+</button>
       <span class="muted">${esc(it.unit)}${it.min_quantity !== null ? ` · Mindestbestand ${it.min_quantity}` : ""}</span></div>` : ""}
     ${it.description ? `<div class="card">${esc(it.description).replace(/\n/g, "<br>")}</div>` : ""}
@@ -489,7 +570,8 @@ async function viewItem(id) {
     <h2>Verlauf</h2>
     <ul class="list">${it.history.map((h) => `<li class="row"><span class="main"><div>${esc(h.action)}${h.detail ? ": " + esc(h.detail) : ""}</div>
       <div class="sub">${esc(h.user)} · ${fmtDateTime(h.at)}</div></span></li>`).join("")}</ul>
-    <div class="actions end"><button class="btn danger" id="del">Gegenstand löschen</button></div>`;
+    <div class="actions end">${archived ? "" : `<button class="btn soft" id="archive">🗄 Archivieren</button>`}
+      <button class="btn danger" id="del">Gegenstand löschen</button></div>`;
 
   const upload = async (files, kind) => {
     for (const f of files) {
@@ -510,7 +592,15 @@ async function viewItem(id) {
   $view.addEventListener("click", (e) => handleReminderClick(e, it.reminders));
   document.getElementById("add-photo").onchange = (e) => upload(e.target.files, "photo");
   document.getElementById("add-receipt").onchange = (e) => upload(e.target.files, "receipt");
-  document.getElementById("move").onclick = async () => {
+  const $restore = document.getElementById("restore");
+  if ($restore) $restore.onclick = async () => {
+    try { if (await restoreDlg(it)) { toast("Zurück im Lager"); locCache = null; route(); } } catch (e) { toast(e.message); }
+  };
+  const $archive = document.getElementById("archive");
+  if ($archive) $archive.onclick = async () => {
+    try { if (await archiveDlg(it)) { toast("Im Archiv"); route(); } } catch (e) { toast(e.message); }
+  };
+  if (!archived) document.getElementById("move").onclick = async () => {
     const target = await pickLocation();
     if (target === undefined) return;
     await api("items/" + id, { method: "PATCH", json: { location_id: target.id } });
@@ -518,7 +608,8 @@ async function viewItem(id) {
     route();
   };
   document.getElementById("del").onclick = async () => {
-    if (!await confirmDlg(`„${it.name}“ löschen?`, "Fotos und Verlauf werden ebenfalls gelöscht.")) return;
+    if (!await confirmDlg(`„${it.name}“ endgültig löschen?`, "Fotos und Verlauf werden ebenfalls gelöscht."
+      + (archived ? "" : " Tipp: „Archivieren“ behält alles und lässt sich rückgängig machen."))) return;
     await api("items/" + id, { method: "DELETE" });
     history.back();
   };
@@ -555,7 +646,8 @@ async function viewEdit(id, params) {
   $view.innerHTML = `${isNew ? "" : `<a class="back" href="#/item/${id}" data-history>‹ Abbrechen</a>`}<h1>${isNew ? "Neuer Gegenstand" : "Bearbeiten"}</h1>
     <form class="edit" id="f" autocomplete="off">
       <label for="name">Name *</label><input id="name" required maxlength="300" value="${esc(it.name)}">
-      <label>Ort</label><button type="button" class="picker-btn" id="loc">${esc(loc.path) || "— Ort wählen —"}</button>
+      <label>Ort</label><button type="button" class="picker-btn" id="loc" ${it.archived_at ? "disabled" : ""}>${
+        it.archived_at ? "🗄 im Archiv – über „Aus dem Archiv holen“ zurücklegen" : esc(loc.path) || "— Ort wählen —"}</button>
       <label for="tagin">Tags</label>
       <div class="chips" id="tagchips"></div>
       <input id="tagin" list="taglist" placeholder="Tag eingeben und Enter / Komma" enterkeyhint="done">
@@ -678,6 +770,7 @@ async function viewTags() {
   const $view = currentView();
   const tags = await api("tags");
   $view.innerHTML = `<div class="actions end"><a class="btn ghost" href="#/labels">🏷 Etiketten drucken${labelQueue.count() ? ` (${labelQueue.count()})` : ""}</a>
+    <a class="btn ghost" href="#/archive">🗄 Archiv</a>
     <a class="btn ghost" href="#/data">⇅ Import & Export</a></div><h1>Tags</h1>
     ${tags.length ? `<ul class="list">${tags.map((t) => `<li class="row">
       <a class="main" href="#/?tag=${encodeURIComponent(t.name)}"><div class="title">#${esc(t.name)}</div>
@@ -778,6 +871,12 @@ async function viewBox(id) {
   document.getElementById("auto").onchange = (e) => localStorage.setItem("lager.boxAuto", e.target.checked ? "1" : "0");
 
   const store = async (item) => {
+    if (item.archived_at) {
+      const r = await restoreDlg(item, id);
+      if (!r) return null;
+      return { text: `↩ ${item.name}`, sub: "aus dem Archiv geholt",
+        undo: () => api(`items/${item.id}/archive`, { method: "POST", json: { reason: item.archived_reason } }) };
+    }
     if (item.location_id !== id) {
       const before = item.location_id;
       await api("items/" + item.id, { method: "PATCH", json: { location_id: id } });
@@ -799,7 +898,8 @@ async function viewBox(id) {
     let entry = null;
     if (r.type === "item") entry = await store(r.item);
     else if (r.type === "items") {
-      let item = r.items.find((x) => x.location_id === id) || (r.items.length === 1 ? r.items[0] : null);
+      let item = r.items.find((x) => x.location_id === id) || (r.items.length === 1 ? r.items[0] : null)
+        || (r.items.filter((x) => !x.archived_at).length === 1 ? r.items.find((x) => !x.archived_at) : null);
       if (!item) {
         const pick = await ask({ title: "Welcher Gegenstand?", text: `Mehrere Gegenstände haben den Barcode ${r.code}.`,
           buttons: [{ label: "Abbrechen", cls: "ghost" }, ...r.items.slice(0, 4).map((x) => ({ label: `${x.name} (${x.location || "ohne Ort"})`, cls: "soft", value: x.id }))] });
@@ -1172,7 +1272,7 @@ async function route() {
   const [path, query] = hash.split("?");
   const params = new URLSearchParams(query || "");
   const parts = path.split("/").filter(Boolean);
-  const tab = { loc: "loc", locitems: "loc", box: "loc", new: "new", tags: "tags", labels: "tags", data: "tags", scan: "scan", code: "scan" }[parts[0]] || "search";
+  const tab = { loc: "loc", locitems: "loc", box: "loc", new: "new", tags: "tags", labels: "tags", data: "tags", archive: "tags", scan: "scan", code: "scan" }[parts[0]] || "search";
   document.querySelectorAll(".tabbar a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
   // Jede Ansicht bekommt ein frisches Element: verspätete Antworten einer vorigen Ansicht landen im Leeren.
   const mine = document.createElement("main");
@@ -1193,6 +1293,7 @@ async function route() {
     else if (parts[0] === "labels") await viewLabels();
     else if (parts[0] === "data") await viewData();
     else if (parts[0] === "reminders") await viewReminders();
+    else if (parts[0] === "archive") await viewArchive(params);
     else if (parts[0] === "code") await openCode(parts[1] || "");
     else location.hash = "#/";
   } catch (e) {

@@ -159,7 +159,7 @@ def reindex_item(conn: sqlite3.Connection, item_id: int, locs=None) -> None:
             row["notes"],
             row["barcode"],
             " ".join(item_tags(conn, item_id)),
-            path_text(locs, row["location_id"]),
+            path_text(locs, row["location_id"]) or row["archived_from"],
         ),
     )
 
@@ -192,6 +192,9 @@ def item_summary(conn, row, locs) -> dict:
         "tags": item_tags(conn, row["id"]),
         "photo_id": first_photo(conn, row["id"]),
         "lent_to": row["lent_to"],
+        "archived_at": row["archived_at"],
+        "archived_reason": row["archived_reason"],
+        "archived_from": row["archived_from"],
     }
 
 
@@ -249,6 +252,18 @@ class ItemIn(BaseModel):
 ITEM_FIELDS = [f for f in ItemIn.model_fields if f != "tags"]
 
 
+ARCHIVE_REASONS = ["verbraucht", "verkauft", "verschenkt", "entsorgt", "kaputt", "verloren", "sonstiges"]
+
+
+class ArchiveIn(BaseModel):
+    reason: str = Field(default="", max_length=100)
+
+
+class RestoreIn(BaseModel):
+    location_id: int | None = None
+    quantity: int | None = Field(default=None, ge=0)
+
+
 class QuantityIn(BaseModel):
     delta: int | None = None
     set: int | None = Field(default=None, ge=0)
@@ -292,6 +307,10 @@ class TagPatch(BaseModel):
 
 # --------------------------------------------------------------------------- API
 
+# Archivierte Gegenstände zählen nirgends mit (Suche, Hinweise, Home Assistant) – nur im Archiv.
+ACTIVE = "archived_at IS NULL"
+
+
 @app.get("/api/me")
 def me(request: Request):
     return {"name": current_user(request)}
@@ -301,16 +320,18 @@ def me(request: Request):
 def stats(conn=Depends(get_db)):
     q = lambda sql: conn.execute(sql).fetchone()[0]  # noqa: E731
     return {
-        "items": q("SELECT COUNT(*) FROM items"),
+        "items": q(f"SELECT COUNT(*) FROM items WHERE {ACTIVE}"),
+        "archived": q("SELECT COUNT(*) FROM items WHERE archived_at IS NOT NULL"),
         "locations": q("SELECT COUNT(*) FROM locations"),
         "tags": q("SELECT COUNT(*) FROM tags"),
-        "lent": q("SELECT COUNT(*) FROM items WHERE lent_to <> ''"),
+        "lent": q(f"SELECT COUNT(*) FROM items WHERE lent_to <> '' AND {ACTIVE}"),
         "low_stock": q(
             "SELECT COUNT(*) FROM items WHERE quantity IS NOT NULL "
-            "AND min_quantity IS NOT NULL AND quantity < min_quantity"
+            f"AND min_quantity IS NOT NULL AND quantity < min_quantity AND {ACTIVE}"
         ),
         # fällig oder in den nächsten 7 Tagen
-        "reminders": conn.execute("SELECT COUNT(*) FROM reminders WHERE due <= ?",
+        "reminders": conn.execute("SELECT COUNT(*) FROM reminders r JOIN items i ON i.id = r.item_id "
+                                  "WHERE r.due <= ? AND i.archived_at IS NULL",
                                   ((dt.date.today() + dt.timedelta(days=7)).isoformat(),)).fetchone()[0],
     }
 
@@ -329,29 +350,29 @@ def ha_summary(warranty_days: int = 30, conn=Depends(get_db)):
         return {"id": r["id"], "name": r["name"], "code": r["code"], "location": path_text(locs, r["location_id"])}
 
     return {
-        "items": conn.execute("SELECT COUNT(*) FROM items").fetchone()[0],
+        "items": conn.execute(f"SELECT COUNT(*) FROM items WHERE {ACTIVE}").fetchone()[0],
         "locations": len(locs),
         "tags": conn.execute("SELECT COUNT(*) FROM tags").fetchone()[0],
         "lent": [
             {**base(r), "lent_to": r["lent_to"], "lent_at": r["lent_at"]}
-            for r in rows("SELECT * FROM items WHERE lent_to <> '' ORDER BY lent_at")
+            for r in rows(f"SELECT * FROM items WHERE lent_to <> '' AND {ACTIVE} ORDER BY lent_at")
         ],
         "low_stock": [
             {**base(r), "quantity": r["quantity"], "min_quantity": r["min_quantity"], "unit": r["unit"]}
             for r in rows("SELECT * FROM items WHERE quantity IS NOT NULL AND min_quantity IS NOT NULL "
-                          "AND quantity < min_quantity ORDER BY name COLLATE NOCASE")
+                          f"AND quantity < min_quantity AND {ACTIVE} ORDER BY name COLLATE NOCASE")
         ],
         "reminders": [
             {"id": r["id"], "item_id": r["item_id"], "name": r["name"], "code": r["code"],
              "location": path_text(locs, r["location_id"]), "text": r["text"], "due": r["due"],
              "repeat": r["repeat"]}
             for r in rows("SELECT r.*, i.name, i.code, i.location_id FROM reminders r JOIN items i ON i.id = r.item_id "
-                          "WHERE r.due <= ? ORDER BY r.due", (today.isoformat(),))
+                          "WHERE r.due <= ? AND i.archived_at IS NULL ORDER BY r.due", (today.isoformat(),))
         ],
         "warranty": [
             {**base(r), "warranty_until": r["warranty_until"]}
             for r in rows("SELECT * FROM items WHERE warranty_until >= ? AND warranty_until <= ? "
-                          "ORDER BY warranty_until", (today.isoformat(), until))
+                          f"AND {ACTIVE} ORDER BY warranty_until", (today.isoformat(), until))
         ],
     }
 
@@ -389,7 +410,7 @@ def ha_tag(code: str, conn=Depends(get_db)):
         raise HTTPException(404, "Dieser Code gehört zu keinem Gegenstand (mehr).")
     return {"type": "item", "code": c, "name": row["name"], "url_path": url_path,
             "path": path_text(locs, row["location_id"]), "quantity": row["quantity"],
-            "unit": row["unit"], "lent_to": row["lent_to"]}
+            "unit": row["unit"], "lent_to": row["lent_to"], "archived": row["archived_at"] is not None}
 
 
 # --- Orte
@@ -528,6 +549,7 @@ def list_items(
     location: int | None = None,
     low_stock: bool = False,
     lent: bool = False,
+    archived: bool = False,
     limit: int = 50,
     offset: int = 0,
     conn=Depends(get_db),
@@ -555,14 +577,22 @@ def list_items(
         where.append("quantity IS NOT NULL AND min_quantity IS NOT NULL AND quantity < min_quantity")
     if lent:
         where.append("lent_to <> ''")
-    sql_where = ("WHERE " + " AND ".join(where)) if where else ""
+    # Treffer im jeweils anderen Bereich zählen („3 weitere im Archiv“)
+    other = conn.execute(
+        "SELECT COUNT(*) FROM items WHERE " + " AND ".join(where + [ACTIVE if archived else "archived_at IS NOT NULL"]),
+        params).fetchone()[0] if (q or tag) else 0
+    where.append("archived_at IS NOT NULL" if archived else ACTIVE)
+    sql_where = "WHERE " + " AND ".join(where)
     total = conn.execute(f"SELECT COUNT(*) FROM items {sql_where}", params).fetchone()[0]
-    order = "name COLLATE NOCASE" if (q or tag or location or low_stock or lent) else "updated_at DESC"
+    if archived:
+        order = "name COLLATE NOCASE" if (q or tag) else "archived_at DESC"
+    else:
+        order = "name COLLATE NOCASE" if (q or tag or location or low_stock or lent) else "updated_at DESC"
     rows = conn.execute(
         f"SELECT * FROM items {sql_where} ORDER BY {order} LIMIT ? OFFSET ?",
         params + [max(1, min(limit, 200)), max(0, offset)],
     ).fetchall()
-    return {"total": total, "items": [item_summary(conn, r, locs) for r in rows]}
+    return {"total": total, "other": other, "items": [item_summary(conn, r, locs) for r in rows]}
 
 
 @app.post("/api/items", status_code=201)
@@ -635,6 +665,8 @@ def update_item(item_id: int, data: dict, request: Request, conn=Depends(get_db)
         locs = load_locations(conn)
         if new.location_id is not None and new.location_id not in locs:
             raise HTTPException(404, "Ort nicht gefunden")
+        if old["archived_at"] is not None and new.location_id is not None:
+            raise HTTPException(409, "Der Gegenstand ist archiviert – hol ihn erst aus dem Archiv zurück.")
         values = new.model_dump(include=set(ITEM_FIELDS))
         values["name"] = values["name"].strip()
         values["lent_at"] = old["lent_at"]
@@ -677,6 +709,54 @@ def change_quantity(item_id: int, data: QuantityIn, request: Request, conn=Depen
         )
         log(conn, item_id, user, "Menge", f"{row['quantity']} → {new}")
     return {"quantity": new}
+
+
+@app.post("/api/items/{item_id}/archive")
+def archive_item(item_id: int, data: ArchiveIn, request: Request, conn=Depends(get_db)):
+    """Gegenstand ins Archiv legen: Er verschwindet aus Orten, Suche und Hinweisen, bleibt aber erhalten."""
+    user = current_user(request)
+    with tx(conn):
+        row = conn.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Gegenstand nicht gefunden")
+        if row["archived_at"] is not None:
+            raise HTTPException(409, "Der Gegenstand ist schon im Archiv.")
+        locs = load_locations(conn)
+        reason = data.reason.strip()
+        conn.execute(
+            "UPDATE items SET archived_at = ?, archived_reason = ?, archived_from = ?, archived_location_id = ?, "
+            "location_id = NULL, lent_to = '', lent_at = NULL, updated_by = ?, updated_at = ? WHERE id = ?",
+            (time.time(), reason, path_text(locs, row["location_id"]), row["location_id"], user, time.time(), item_id),
+        )
+        reindex_item(conn, item_id, locs)
+        log(conn, item_id, user, "archiviert", reason)
+    return get_item(item_id, conn)
+
+
+@app.post("/api/items/{item_id}/restore")
+def restore_item(item_id: int, data: RestoreIn, request: Request, conn=Depends(get_db)):
+    """Gegenstand aus dem Archiv zurückholen – an einen Ort und ggf. mit neuer Menge."""
+    user = current_user(request)
+    with tx(conn):
+        row = conn.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Gegenstand nicht gefunden")
+        if row["archived_at"] is None:
+            raise HTTPException(409, "Der Gegenstand ist nicht im Archiv.")
+        locs = load_locations(conn)
+        if data.location_id is not None and data.location_id not in locs:
+            raise HTTPException(404, "Ort nicht gefunden")
+        quantity = row["quantity"]
+        if row["quantity"] is not None and data.quantity is not None:
+            quantity = data.quantity
+        conn.execute(
+            "UPDATE items SET archived_at = NULL, archived_reason = '', archived_from = '', "
+            "archived_location_id = NULL, location_id = ?, quantity = ?, updated_by = ?, updated_at = ? WHERE id = ?",
+            (data.location_id, quantity, user, time.time(), item_id),
+        )
+        reindex_item(conn, item_id, locs)
+        log(conn, item_id, user, "aus dem Archiv geholt", path_text(locs, data.location_id) or "ohne Ort")
+    return get_item(item_id, conn)
 
 
 @app.delete("/api/items/{item_id}", status_code=204)
@@ -756,7 +836,7 @@ def list_reminders(days: int = 30, conn=Depends(get_db)):
          "repeat": r["repeat"], "location": path_text(locs, r["location_id"])}
         for r in conn.execute(
             "SELECT r.*, i.name, i.location_id FROM reminders r JOIN items i ON i.id = r.item_id "
-            "WHERE r.due <= ? ORDER BY r.due, r.id", (until,))
+            "WHERE r.due <= ? AND i.archived_at IS NULL ORDER BY r.due, r.id", (until,))
     ]
 
 
@@ -828,8 +908,10 @@ def list_tags(conn=Depends(get_db)):
     return [
         dict(r)
         for r in conn.execute(
-            "SELECT t.id, t.name, t.color, COUNT(it.item_id) AS item_count FROM tags t "
-            "LEFT JOIN item_tags it ON it.tag_id = t.id GROUP BY t.id ORDER BY t.name COLLATE NOCASE"
+            "SELECT t.id, t.name, t.color, COUNT(i.id) AS item_count FROM tags t "
+            "LEFT JOIN item_tags it ON it.tag_id = t.id "
+            "LEFT JOIN items i ON i.id = it.item_id AND i.archived_at IS NULL "
+            "GROUP BY t.id ORDER BY t.name COLLATE NOCASE"
         )
     ]
 

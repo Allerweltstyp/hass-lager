@@ -38,7 +38,8 @@ COLUMNS = [
     ("lent_to", "Verliehen an"),
 ]
 EXPORT_ONLY = [("lent_at", "Verliehen seit"), ("photos", "Fotos"), ("created_by", "Angelegt von"),
-               ("updated_at", "Geändert am")]
+               ("updated_at", "Geändert am"), ("archived_at", "Archiviert am"),
+               ("archived_reason", "Archiv-Grund"), ("archived_from", "Zuletzt in")]
 ALIASES = {
     "code": ["code", "lager-code", "id"],
     "name": ["name", "gegenstand", "bezeichnung", "artikel", "titel", "item"],
@@ -91,6 +92,7 @@ def export_csv(conn=Depends(get_db)):
             "price": _de_number(row["price"]),
             "lent_at": _date(row["lent_at"]),
             "updated_at": _date(row["updated_at"]),
+            "archived_at": _date(row["archived_at"]),
             "photos": photo_counts.get(row["id"], 0),
         }
         writer.writerow(["" if values.get(k) is None else values[k] for k, _ in COLUMNS + EXPORT_ONLY])
@@ -325,6 +327,8 @@ async def import_csv(request: Request, file: UploadFile = File(...), apply: bool
             if row.get("code"):
                 existing = conn.execute("SELECT * FROM items WHERE code = ?", (row["code"],)).fetchone()
             if existing:
+                if existing["archived_at"] is not None:
+                    values.pop("location_id", None)  # archiviert bleibt archiviert (ohne Ort)
                 if "lent_to" in values and values["lent_to"] != existing["lent_to"]:
                     values["lent_at"] = now if values["lent_to"] else None
                 values.update(updated_by=user, updated_at=now)
@@ -360,12 +364,15 @@ TABLES = {
     "locations": ["id", "parent_id", "name", "description", "code", "created_at", "updated_at"],
     "items": ["id", "name", "description", "location_id", "quantity", "min_quantity", "unit", "barcode",
               "notes", "purchase_date", "price", "warranty_until", "lent_to", "lent_at", "code",
-              "created_by", "updated_by", "created_at", "updated_at"],
+              "created_by", "updated_by", "created_at", "updated_at",
+              "archived_at", "archived_reason", "archived_from", "archived_location_id"],
     "tags": ["id", "name", "color"],
     "item_tags": ["item_id", "tag_id"],
     "history": ["id", "item_id", "user", "action", "detail", "at"],
     "reminders": ["id", "item_id", "text", "due", "repeat", "created_at"],
 }
+# Spalten, die ältere Pakete noch nicht kennen (NOT NULL mit Vorgabewert)
+DEFAULTS = {"archived_reason": "", "archived_from": ""}
 SAFE_PHOTO = re.compile(r"^[0-9a-f]{8,64}$")
 
 
@@ -400,7 +407,7 @@ async def import_zip(file: UploadFile = File(...), conn=Depends(get_db)):
                     for rec in data.get(table, []):
                         conn.execute(
                             f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
-                            [rec.get(c) for c in cols],
+                            [rec.get(c) if rec.get(c) is not None else DEFAULTS.get(c) for c in cols],
                         )
                 names = set(zf.namelist())
                 for rec in data.get("photos", []):

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0
+- **Archiv** für Dinge, die du nicht mehr hast (verbraucht, verkauft, verschenkt, entsorgt, kaputt,
+  verloren): Gegenstand öffnen → **🗄 Archivieren**. Er verschwindet aus Orten, Suche, Hinweisen,
+  Einkaufsliste und Home Assistant, bleibt aber mit Fotos, Barcode und Verlauf erhalten.
+- **Aus dem Archiv holen**: früheren Ort übernehmen oder neuen wählen, bei gezählten Dingen die neue Menge
+  eingeben. Ein gescannter Barcode findet auch archivierte Dinge; im Kisten-Modus kommen sie direkt
+  zurück in die Kiste.
+- Die Suche zeigt „… weitere im Archiv“, das Archiv selbst steht unter **Tags → 🗄 Archiv**.
+- Export: neue Spalten „Archiviert am“, „Archiv-Grund“ und „Zuletzt in“.
+- Behoben: Wurde ein Auswahlfenster ohne Auswahl geschlossen (z. B. mit Escape), zählte das als
+  Klick auf die erste Schaltfläche.
+
 ## 0.4.7
 - **Produktdaten-Abfrage entfernt** (Open Food Facts, UPCitemdb): Die App stellt keine Verbindungen
   ins Internet mehr her und lädt keine fremden Bilder. Zwischengespeicherte Abfrageergebnisse

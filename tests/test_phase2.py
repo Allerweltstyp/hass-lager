@@ -51,6 +51,9 @@ def test_migration_from_v1_keeps_data_and_backs_up(client):
     client.post("/api/items", json={"name": "Altbestand"})
     conn = db.connect()
     conn.execute("DROP TABLE reminders")
+    conn.execute("DROP INDEX idx_items_archived")
+    for col in ("archived_at", "archived_reason", "archived_from", "archived_location_id"):
+        conn.execute(f"ALTER TABLE items DROP COLUMN {col}")
     conn.execute("UPDATE schema_version SET version = 1")
     conn.close()
     conn = db.init()

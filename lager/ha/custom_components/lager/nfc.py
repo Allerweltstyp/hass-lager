@@ -39,6 +39,8 @@ def _qty(entry: dict) -> str:
 def compose(info: dict) -> tuple[str, str]:
     """Titel und Text der Benachrichtigung."""
     if info["type"] == "item":
+        if info.get("archived"):
+            return f"🗄 {info['name']}", "Im Archiv – du hast es nicht mehr. Antippen, um es zurückzuholen."
         lines = [f"Ort: {info['path'] or 'ohne Ort'}"]
         if info.get("quantity") is not None:
             lines.append(f"Menge: {info['quantity']} {info.get('unit') or ''}".rstrip())

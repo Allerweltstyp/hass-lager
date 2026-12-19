@@ -264,4 +264,7 @@ def test_nfc_compose_long_and_item():
     title, msg = nfc.compose({"type": "item", "name": "Bohrer", "path": "Keller", "quantity": 2,
                               "unit": "", "lent_to": ""})
     assert title == "🏷 Bohrer" and msg == "Ort: Keller\nMenge: 2"
+    title, msg = nfc.compose({"type": "item", "name": "Kaffee", "path": "", "quantity": 0, "unit": "",
+                              "lent_to": "", "archived": True})
+    assert title == "🗄 Kaffee" and "Archiv" in msg
     assert nfc.code_from_tag("LAGER-g-abcdef") == "G-ABCDEF" and nfc.code_from_tag("lager-xyz") is None
