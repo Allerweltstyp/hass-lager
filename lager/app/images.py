@@ -53,6 +53,23 @@ def import_photo(data: bytes, photo_dir: Path) -> str:
     return name
 
 
+def rotate_photo(photo_dir: Path, name: str, degrees: int) -> str:
+    """Dreht ein gespeichertes Foto (im Uhrzeigersinn) und speichert es unter neuem Namen.
+
+    Der neue Name sorgt dafür, dass Browser nicht das alte, zwischengespeicherte Bild zeigen.
+    """
+    turn = {90: Image.Transpose.ROTATE_270, -90: Image.Transpose.ROTATE_90, 270: Image.Transpose.ROTATE_90,
+            180: Image.Transpose.ROTATE_180}[degrees]
+    with Image.open(photo_path(photo_dir, name, False)) as src:
+        img = src.transpose(turn)
+    new = secrets.token_hex(12)
+    img.save(photo_dir / f"{new}.jpg", "JPEG", quality=90, optimize=True)
+    thumb = img.copy()
+    thumb.thumbnail((THUMB_SIZE, THUMB_SIZE))
+    thumb.save(photo_dir / f"{new}_t.jpg", "JPEG", quality=75, optimize=True)
+    return new
+
+
 def photo_path(photo_dir: Path, name: str, thumb: bool) -> Path:
     return photo_dir / (f"{name}_t.jpg" if thumb else f"{name}.jpg")
 

@@ -8,7 +8,7 @@ import re
 import sqlite3
 import time
 from pathlib import Path
-from typing import Iterator
+from typing import Iterator, Literal
 from urllib.parse import unquote
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
@@ -171,12 +171,16 @@ def log(conn: sqlite3.Connection, item_id: int, user: str, action: str, detail: 
     )
 
 
-def first_photo(conn: sqlite3.Connection, item_id: int) -> int | None:
-    row = conn.execute(
-        "SELECT id FROM photos WHERE item_id = ? AND kind = 'photo' ORDER BY position, id LIMIT 1",
+def first_photo(conn: sqlite3.Connection, item_id: int) -> sqlite3.Row | None:
+    return conn.execute(
+        "SELECT id, filename FROM photos WHERE item_id = ? AND kind = 'photo' ORDER BY position, id LIMIT 1",
         (item_id,),
     ).fetchone()
-    return row["id"] if row else None
+
+
+def photo_version(filename: str) -> str:
+    """Kurze Kennung für die Bild-Adresse: ändert sich beim Drehen, damit kein altes Bild aus dem Cache kommt."""
+    return filename[:8]
 
 
 def item_summary(conn, row, locs) -> dict:
@@ -190,7 +194,8 @@ def item_summary(conn, row, locs) -> dict:
         "location_id": row["location_id"],
         "location": path_text(locs, row["location_id"]),
         "tags": item_tags(conn, row["id"]),
-        "photo_id": first_photo(conn, row["id"]),
+        **({"photo_id": cover["id"], "photo_v": photo_version(cover["filename"])}
+           if (cover := first_photo(conn, row["id"])) else {"photo_id": None, "photo_v": ""}),
         "lent_to": row["lent_to"],
         "archived_at": row["archived_at"],
         "archived_reason": row["archived_reason"],
@@ -629,9 +634,9 @@ def get_item(item_id: int, conn=Depends(get_db)):
     result["tags"] = item_tags(conn, item_id)
     result["location_path"] = location_path(locs, row["location_id"])
     result["photos"] = [
-        {"id": p["id"], "kind": p["kind"]}
+        {"id": p["id"], "kind": p["kind"], "v": photo_version(p["filename"])}
         for p in conn.execute(
-            "SELECT id, kind FROM photos WHERE item_id = ? ORDER BY position, id", (item_id,)
+            "SELECT id, kind, filename FROM photos WHERE item_id = ? ORDER BY position, id", (item_id,)
         )
     ]
     result["reminders"] = reminders_of(conn, item_id)
@@ -878,6 +883,25 @@ def get_photo(photo_id: int, thumb: bool = False, conn=Depends(get_db)):
         raise HTTPException(404, "Fotodatei fehlt")
     return FileResponse(path, media_type="image/jpeg",
                         headers={"Cache-Control": "private, max-age=31536000, immutable"})
+
+
+class RotateIn(BaseModel):
+    degrees: Literal[90, -90, 180] = 90
+
+
+@app.post("/api/photos/{photo_id}/rotate")
+def rotate_photo(photo_id: int, data: RotateIn, conn=Depends(get_db)):
+    """Foto drehen (90 = im Uhrzeigersinn). Gibt die neue Bild-Kennung zurück."""
+    row = conn.execute("SELECT filename FROM photos WHERE id = ?", (photo_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "Foto nicht gefunden")
+    if not images.photo_path(db.PHOTO_DIR, row["filename"], False).exists():
+        raise HTTPException(404, "Fotodatei fehlt")
+    new = images.rotate_photo(db.PHOTO_DIR, row["filename"], data.degrees)
+    with tx(conn):
+        conn.execute("UPDATE photos SET filename = ? WHERE id = ?", (new, photo_id))
+    images.delete_photo(db.PHOTO_DIR, row["filename"])
+    return {"id": photo_id, "v": photo_version(new)}
 
 
 @app.post("/api/photos/{photo_id}/cover")

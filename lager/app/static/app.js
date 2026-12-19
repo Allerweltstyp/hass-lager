@@ -32,7 +32,8 @@ function toast(msg) {
   toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
 }
 
-const photoUrl = (id, thumb) => `api/photos/${id}${thumb ? "?thumb=true" : ""}`;
+// v = Bild-Kennung: ändert sich beim Drehen, damit der Browser nicht das alte Bild aus dem Cache zeigt
+const photoUrl = (id, thumb, v = "") => `api/photos/${id}?v=${encodeURIComponent(v)}${thumb ? "&thumb=true" : ""}`;
 
 // Großansicht im Dialog: Ein neues Fenster/Tab hätte in der HA-App keine Anmeldung (401).
 // Safari am Mac zeigt in einem LEEREN Datumsfeld das heutige Datum an – das sieht aus, als wäre
@@ -49,8 +50,23 @@ document.addEventListener("click", (e) => {
   if (!a) return;
   e.preventDefault();
   const dlg = document.getElementById("zoom");
-  dlg.innerHTML = `<form method="dialog"><img src="${photoUrl(a.dataset.zoom)}" alt="">
-    <button class="btn" value="close">Schließen</button></form>`;
+  const id = a.dataset.zoom;
+  let v = a.dataset.v || "", changed = false;
+  dlg.innerHTML = `<form method="dialog"><img src="${photoUrl(id, false, v)}" alt="">
+    <div class="actions">
+      <button type="button" class="btn soft" data-rot="-90" aria-label="Nach links drehen">⟲ Links</button>
+      <button type="button" class="btn soft" data-rot="90" aria-label="Nach rechts drehen">⟳ Rechts</button>
+      <button class="btn" value="close">Schließen</button></div></form>`;
+  dlg.querySelectorAll("[data-rot]").forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    try {
+      v = (await api(`photos/${id}/rotate`, { method: "POST", json: { degrees: Number(b.dataset.rot) } })).v;
+      dlg.querySelector("img").src = photoUrl(id, false, v);
+      changed = true;
+    } catch (err) { toast(err.message); }
+    b.disabled = false;
+  });
+  dlg.onclose = () => { if (changed) route(); };
   dlg.showModal();
 });
 
@@ -151,7 +167,7 @@ function qtyBadge(it) {
 
 function itemRow(it) {
   const img = it.photo_id
-    ? `<img class="thumb" loading="lazy" src="${photoUrl(it.photo_id, true)}" alt="">`
+    ? `<img class="thumb" loading="lazy" src="${photoUrl(it.photo_id, true, it.photo_v)}" alt="">`
     : `<span class="thumb">▢</span>`;
   const sub = (it.archived_at
     ? ["🗄 archiviert" + (it.archived_reason ? ` (${it.archived_reason})` : ""), it.archived_from ? "zuletzt in " + it.archived_from : ""]
@@ -525,7 +541,7 @@ async function viewItem(id) {
   const $view = currentView();
   const it = await api("items/" + id);
   const photos = it.photos.map((p) =>
-    `<a href="#" data-zoom="${p.id}"><img src="${photoUrl(p.id)}" loading="lazy"
+    `<a href="#" data-zoom="${p.id}" data-v="${p.v}"><img src="${photoUrl(p.id, false, p.v)}" loading="lazy"
       class="${p.kind === "receipt" ? "receipt" : ""}" alt="${p.kind === "receipt" ? "Beleg" : "Foto"}"></a>`).join("");
   const facts = [
     ["Barcode", it.barcode], ["Kaufdatum", it.purchase_date && new Date(it.purchase_date).toLocaleDateString("de-DE")],
@@ -559,7 +575,8 @@ async function viewItem(id) {
     ${facts.length ? `<div class="card"><dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>` : ""}
     ${it.notes ? `<div class="card"><div class="muted small">Notizen</div>${esc(it.notes).replace(/\n/g, "<br>")}</div>` : ""}
     ${it.photos.length ? `<details><summary>Fotos verwalten</summary><ul class="list">${it.photos.map((p, i) => `
-      <li class="row"><img class="thumb" src="${photoUrl(p.id, true)}" alt=""><span class="main">${p.kind === "receipt" ? "Beleg" : "Foto"} ${i + 1}</span>
+      <li class="row"><img class="thumb" src="${photoUrl(p.id, true, p.v)}" alt=""><span class="main">${p.kind === "receipt" ? "Beleg" : "Foto"} ${i + 1}</span>
+      <button class="btn ghost" data-rotate="${p.id}" aria-label="Drehen">⟳</button>
       ${i ? `<button class="btn ghost" data-cover="${p.id}">Als Titelbild</button>` : ""}
       <button class="btn danger" data-delphoto="${p.id}">Löschen</button></li>`).join("")}</ul>
       <div class="actions"><label class="btn soft">🧾 Beleg hinzufügen<input type="file" accept="image/*" id="add-receipt" hidden></label></div>
@@ -621,6 +638,11 @@ async function viewItem(id) {
     if (!await confirmDlg("Foto löschen?")) return;
     await api("photos/" + b.dataset.delphoto, { method: "DELETE" });
     route();
+  });
+  $view.querySelectorAll("[data-rotate]").forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    try { await api(`photos/${b.dataset.rotate}/rotate`, { method: "POST", json: { degrees: 90 } }); route(); }
+    catch (err) { toast(err.message); b.disabled = false; }
   });
   $view.querySelectorAll("[data-cover]").forEach((b) => b.onclick = async () => {
     await api(`photos/${b.dataset.cover}/cover`, { method: "POST" });

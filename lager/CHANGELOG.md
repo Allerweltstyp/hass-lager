@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+- **Fotos drehen**: Foto antippen → **⟲ Links** / **⟳ Rechts**, oder unter „Fotos verwalten“ mit ⟳.
+  Gilt auch für Belege; Vorschaubilder in Listen werden sofort aktualisiert.
+
 ## 0.5.0
 - **Archiv** für Dinge, die du nicht mehr hast (verbraucht, verkauft, verschenkt, entsorgt, kaputt,
   verloren): Gegenstand öffnen → **🗄 Archivieren**. Er verschwindet aus Orten, Suche, Hinweisen,

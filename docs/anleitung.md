@@ -288,7 +288,7 @@ Vor jedem Import legt die App automatisch eine Sicherung an.
 | Name | Pflichtfeld, wird durchsucht |
 | Ort | Wo der Gegenstand liegt. Leer lassen geht, dann steht „ohne Ort“ da. |
 | Tags | Stichwörter. Ein Tipp auf einen Tag zeigt alle Gegenstände mit diesem Tag. |
-| Fotos | Mehrere möglich. Unter **Fotos verwalten** legst du das **Titelbild** fest oder löschst Fotos. |
+| Fotos | Mehrere möglich. Foto antippen zum Vergrößern und **Drehen**. Unter **Fotos verwalten** legst du das **Titelbild** fest, drehst (⟳) oder löschst Fotos. |
 | Menge, Einheit, Mindestbestand | Nur mit **Menge zählen** |
 | Beschreibung, Notizen | Freitext, wird durchsucht |
 | Barcode / EAN | Zum Wiederfinden per Scan, mit 📷 direkt einscannen |
@@ -296,7 +296,11 @@ Vor jedem Import legt die App automatisch eine Sicherung an.
 | Verliehen an | Wer den Gegenstand gerade hat |
 
 Unten auf der Seite steht der **Verlauf**: wer wann was geändert, verschoben, verliehen oder gezählt hat.
-Fotos vergrößerst du mit einem Tipp darauf.
+
+**Foto liegt quer?** Foto antippen → **⟲ Links** oder **⟳ Rechts**, so oft wie nötig, dann
+**Schließen**. Das gedrehte Foto wird gespeichert und überall angezeigt, auch als Vorschaubild in Listen.
+
+<img src="bilder/28-foto-drehen.png" width="260" alt="Foto vergrößert mit Schaltflächen zum Drehen">
 
 ### Scannen
 
