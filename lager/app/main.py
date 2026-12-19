@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, ValidationError
 import datetime as dt
 import logging
 
-from . import db, hass, images, labels, products, settings
+from . import db, hass, images, labels, settings
 
 log_ = logging.getLogger("lager")
 STATIC_DIR = Path(__file__).parent / "static"
@@ -45,6 +45,11 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Lager", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 
 
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+       "img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'self' blob:; connect-src 'self'; "
+       "object-src 'none'; base-uri 'none'; form-action 'self'")
+
+
 @app.middleware("http")
 async def only_ingress(request: Request, call_next):
     client = request.client.host if request.client else ""
@@ -56,6 +61,8 @@ async def only_ingress(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"
+    # Zusätzlicher Schutz: Die Oberfläche lädt nur eigene Dateien und spricht nur mit dem eigenen Server.
+    response.headers["Content-Security-Policy"] = CSP
     # Daten nie zwischenspeichern: Safari zeigte sonst nach dem Speichern teils alte Werte an.
     # Fotos und Etiketten setzen ihre eigene Regel.
     if request.url.path.startswith("/api/") and "Cache-Control" not in response.headers:
@@ -862,7 +869,7 @@ def delete_tag(tag_id: int, conn=Depends(get_db)):
             reindex_item(conn, i, locs)
 
 
-# --- Scannen & Produktdaten
+# --- Scannen
 
 CODE_RE = re.compile(r"^(?:LAGER:)?([LG]-[A-HJ-NP-Z2-9]{6})$", re.IGNORECASE)
 
@@ -896,39 +903,8 @@ def scan(code: str, conn=Depends(get_db)):
     ).fetchall()
     if rows:
         return {"type": "items", "code": code, "items": [item_summary(conn, r, locs) for r in rows]}
-    return {"type": "product", "code": code, "product": product_info(code, conn)}
-
-
-@app.get("/api/products/{code}")
-def product_info(code: str, conn=Depends(get_db)):
-    return products.lookup(conn, code.strip(), settings.get()["barcode_lookup"])
-
-
-@app.post("/api/items/{item_id}/photos/from-product", status_code=201)
-def photo_from_product(item_id: int, request: Request, conn=Depends(get_db)):
-    """Übernimmt das Produktbild zum Barcode des Gegenstands (nur aus dem Produktdaten-Cache)."""
-    row = conn.execute("SELECT barcode FROM items WHERE id = ?", (item_id,)).fetchone()
-    if row is None:
-        raise HTTPException(404, "Gegenstand nicht gefunden")
-    product = products.lookup(conn, row["barcode"], settings.get()["barcode_lookup"])
-    url = (product or {}).get("image_url")
-    data = products.download_image(url) if url else None
-    if not data:
-        raise HTTPException(404, "Kein Produktbild verfügbar")
-    try:
-        name = images.save_photo(data, db.PHOTO_DIR)
-    except images.InvalidImage as exc:
-        raise HTTPException(400, str(exc)) from exc
-    with tx(conn):
-        pos = conn.execute(
-            "SELECT COALESCE(MAX(position), -1) + 1 FROM photos WHERE item_id = ?", (item_id,)
-        ).fetchone()[0]
-        cur = conn.execute(
-            "INSERT INTO photos (item_id, filename, kind, position, created_at) VALUES (?, ?, 'photo', ?, ?)",
-            (item_id, name, pos, time.time()),
-        )
-        log(conn, item_id, current_user(request), "Produktbild übernommen")
-    return {"id": cur.lastrowid, "kind": "photo"}
+    # Fremde Barcodes werden bewusst NICHT im Internet nachgeschlagen (seit 0.4.7 entfernt).
+    return {"type": "barcode", "code": code}
 
 
 # --- Etiketten

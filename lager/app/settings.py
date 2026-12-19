@@ -6,7 +6,6 @@ import json
 from . import db
 
 DEFAULTS = {
-    "barcode_lookup": True,
     "install_integration": True,
 }
 

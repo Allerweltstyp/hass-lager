@@ -117,8 +117,6 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .inline input { flex: 1; min-width: 0; }
 .grid2 > * { min-width: 0; }
 .inline .btn { flex: none; }
-.card.product { display: flex; gap: 12px; align-items: flex-start; }
-.card.product img { width: 96px; height: 96px; object-fit: contain; background: #fff; border-radius: 8px; }
 .card .title { font-weight: 600; }
 body.noscroll { overflow: hidden; }
 .scanner { position: fixed; inset: 0; z-index: 20; background: #000; color: #fff; display: flex; flex-direction: column; }

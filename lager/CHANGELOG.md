@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.7
+- **Produktdaten-Abfrage entfernt** (Open Food Facts, UPCitemdb): Die App stellt keine Verbindungen
+  ins Internet mehr her und lädt keine fremden Bilder. Zwischengespeicherte Abfrageergebnisse
+  werden gelöscht, die Option „Produktdaten nachschlagen“ entfällt.
+- Barcodes scannen und am Gegenstand speichern funktioniert weiter: Ein gescannter Barcode findet
+  den passenden Gegenstand im eigenen Bestand.
+- Zusätzlicher Schutz der Oberfläche: Sie lädt nur noch eigene Dateien (Content-Security-Policy).
+- Neue **Anleitung mit Bildern und Anwendungsfällen** (`docs/anleitung.md` im Repository).
+
 ## 0.4.6
 - Leere Datumsfelder sind wieder so hoch wie die übrigen Eingabefelder (seit 0.4.5 zu hoch).
 

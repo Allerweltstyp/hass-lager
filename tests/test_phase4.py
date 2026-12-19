@@ -239,7 +239,9 @@ def test_index_has_versioned_assets(client):
 
 def test_api_responses_not_cached(client):
     _, _, a, _ = _setup(client)
-    assert client.get(f"/api/items/{a['id']}").headers["Cache-Control"] == "no-store"
+    r = client.get(f"/api/items/{a['id']}")
+    assert r.headers["Cache-Control"] == "no-store"
+    assert "default-src 'self'" in client.get("/").headers["Content-Security-Policy"]
     photo = client.get(f"/api/items/{a['id']}").json()["photos"][0]
     r = client.get(f"/api/photos/{photo['id']}?thumb=true")
     assert r.status_code == 200

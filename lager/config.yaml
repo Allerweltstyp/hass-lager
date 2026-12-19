@@ -1,5 +1,5 @@
 name: Lager
-version: "0.4.6"
+version: "0.4.7"
 slug: lager
 description: Inventar für zu Hause – Orte, Tags, Fotos und Suche
 url: https://github.com/Allerweltstyp/lager
@@ -19,8 +19,6 @@ map:
   - type: homeassistant_config
     read_only: false
 options:
-  barcode_lookup: true
   install_integration: true
 schema:
-  barcode_lookup: bool
   install_integration: bool

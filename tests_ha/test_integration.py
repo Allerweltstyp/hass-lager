@@ -153,7 +153,7 @@ async def test_change_quantity(hass: HomeAssistant, setup, aioclient_mock):
     res = await hass.services.async_call(DOMAIN, "change_quantity", {"code": "G-BBBBBB", "delta": -1},
                                          blocking=True, return_response=True)
     assert res == {"name": "Batterien AA", "quantity": 0}
-    aioclient_mock.get(f"{URL}/api/scan/nix", json={"type": "product", "code": "nix", "product": None})
+    aioclient_mock.get(f"{URL}/api/scan/nix", json={"type": "barcode", "code": "nix"})
     with pytest.raises(Exception, match="Kein Gegenstand"):
         await hass.services.async_call(DOMAIN, "change_quantity", {"code": "nix"}, blocking=True)
 

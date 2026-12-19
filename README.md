@@ -5,11 +5,13 @@ Home-Assistant-App (früher „Add-on“), um Gegenstände wiederzufinden: versc
 Läuft vollständig lokal auf dem Home-Assistant-Server und ist nur über die
 Home-Assistant-Anmeldung (Ingress) erreichbar.
 
+📖 **[Anleitung mit Bildern und Anwendungsfällen](docs/anleitung.md)** · [Installation & technische Details](lager/DOCS.md)
+
 ## Stand / Fahrplan
 
 - [x] **Phase 1 – Kern:** Orte, Gegenstände, Tags, Fotos & Belege, Mengen mit
       Mindestbestand, Verleih, Volltextsuche, Verlauf, mobile Oberfläche
-- [x] **Phase 2 – Scannen:** Barcode/QR-Scan mit der Handykamera, Produktdaten per EAN,
+- [x] **Phase 2 – Scannen:** Barcode/QR-Scan mit der Handykamera (Abgleich nur mit dem eigenen Bestand),
       QR-Etiketten für A4-Bögen, Kisten-Modus
 - [x] **Phase 3 – Home Assistant:** Assist („Wo ist …?“), Sensoren, Einkaufsliste,
       Erinnerungen für Verleih und Garantie

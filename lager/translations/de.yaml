@@ -1,9 +1,4 @@
 configuration:
-  barcode_lookup:
-    name: Produktdaten nachschlagen
-    description: >-
-      Bei unbekannten Barcodes Name und Bild aus offenen Produktdatenbanken holen
-      (Open Food/Products/Beauty Facts, UPCitemdb). Dabei wird nur der Barcode übertragen.
   install_integration:
     name: Home-Assistant-Integration installieren
     description: >-

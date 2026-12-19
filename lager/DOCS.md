@@ -1,5 +1,8 @@
 # Lager
 
+Ausführliche Anleitung mit Bildern und Anwendungsfällen:
+https://github.com/Allerweltstyp/lager/blob/main/docs/anleitung.md
+
 ## Installation
 
 1. In Home Assistant: **Einstellungen → Apps → App-Store → ⋮ → Repositories**
@@ -26,7 +29,7 @@ App-Einstellungen bleiben Admins vorbehalten.
 ## Scannen
 
 - **Scannen** (links in der Leiste; in der Mitte sitzt die Suche): Lager-Etikett → öffnet den Ort/Gegenstand; Produkt-Barcode →
-  zeigt vorhandene Gegenstände oder bietet an, das Produkt mit Name und Bild anzulegen.
+  zeigt die Gegenstände mit diesem Barcode oder bietet an, einen neuen damit anzulegen.
 - Erlaubt das Handy bzw. die Home-Assistant-App die Live-Kamera nicht, nutze **„Foto aufnehmen“**
   (Code möglichst groß und scharf fotografieren) oder **„Eintippen“**.
 - **Kisten-Modus** (auf jeder Ortsseite): nacheinander scannen, was in die Kiste kommt.
@@ -128,9 +131,9 @@ Unter **Tags → ⇅ Import & Export**:
 - Daten liegen in `/data` der App (Datenbank `lager.db` + Ordner `photos`) und sind
   in den normalen **Home-Assistant-Backups** enthalten. Tipp: Backups zusätzlich auf
   ein NAS legen (Einstellungen → System → Speicher → Netzwerkspeicher).
-- Produktdaten-Abfragen senden nur den Barcode an die Datenbanken; abschaltbar unter
-  *Konfiguration → Produktdaten nachschlagen*. Produktbilder werden nur von öffentlichen
-  Servern geladen (kein Zugriff auf Geräte im Heimnetz).
+- Die App stellt **keine Verbindungen ins Internet** her. Barcodes werden nur mit dem eigenen
+  Bestand abgeglichen (die frühere Produktdaten-Abfrage wurde in 0.4.7 entfernt), und die
+  Oberfläche lädt ausschließlich eigene Dateien (Content-Security-Policy).
 - Fotos werden auf max. 1600 px verkleinert (≈ 150–300 KB), um den Speicher
   kleiner Geräte zu schonen.
 - Vor jeder Datenbank-Änderung durch ein Update wird automatisch eine Sicherung

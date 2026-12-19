@@ -1,6 +1,6 @@
 import sqlite3
 
-from app import db, labels, products
+from app import db, labels
 
 
 def test_scan_own_codes(client):
@@ -13,69 +13,22 @@ def test_scan_own_codes(client):
     assert client.get("/api/scan/G-ZZZZZZ").json()["type"] == "unknown"
 
 
-def test_scan_barcode_existing_and_product(client, monkeypatch):
+def test_scan_barcode_existing_and_unknown(client):
     client.post("/api/items", json={"name": "Kaffee", "barcode": "4006381333931"})
     r = client.get("/api/scan/4006381333931").json()
     assert r["type"] == "items" and r["items"][0]["name"] == "Kaffee"
-
-    calls = []
-
-    def fake_fetch(code):
-        calls.append(code)
-        return {"name": "Akkuschrauber X", "brand": "Bosch", "quantity": "", "category": "",
-                "image_url": "", "source": "test"}, True
-
-    monkeypatch.setattr(products, "fetch", fake_fetch)
-    r = client.get("/api/scan/4011111111111").json()
-    assert r["type"] == "product" and r["product"]["name"] == "Akkuschrauber X"
-    client.get("/api/scan/4011111111111")
-    assert calls == ["4011111111111"]  # zweiter Scan aus dem Zwischenspeicher
-    assert client.get("/api/scan/hallo welt").json()["product"] is None
+    # Unbekannte Barcodes werden nicht im Internet nachgeschlagen
+    assert client.get("/api/scan/4011111111111").json() == {"type": "barcode", "code": "4011111111111"}
+    assert client.get("/api/products/4011111111111").status_code in (404, 405)
 
 
-def test_lookup_can_be_disabled(client, monkeypatch):
-    (db.DATA_DIR / "options.json").write_text('{"barcode_lookup": false}')
-    monkeypatch.setattr(products, "fetch", lambda c: (_ for _ in ()).throw(AssertionError("kein Abruf!")))
-    assert client.get("/api/products/4011111111112").json() is None
-
-
-def test_open_facts_parsing(monkeypatch):
-    monkeypatch.setattr(products, "_get_json", lambda url: {"status": 1, "product": {
-        "product_name": "Coffee", "product_name_de": "Kaffee", "brands": "Tchibo, X",
-        "image_front_url": "https://images.openfoodfacts.org/a.jpg"}})
-    p, certain = products.fetch("4006381333931")
-    assert certain and p["name"] == "Kaffee" and p["brand"] == "Tchibo" and p["source"] == "openfoodfacts"
-
-
-def test_sources_failing_gracefully(monkeypatch):
-    def boom(url):
-        raise OSError("offline")
-    monkeypatch.setattr(products, "_get_json", boom)
-    assert products.fetch("4006381333931") == (None, False)
-
-
-def test_offline_miss_is_not_cached(client, monkeypatch):
-    """War eine Datenbank nicht erreichbar, wird beim nächsten Scan erneut gefragt."""
-    answers = [(None, False), ({"name": "Kaffee", "brand": "", "quantity": "", "category": "",
-                                "image_url": "", "source": "test"}, True)]
-    monkeypatch.setattr(products, "fetch", lambda c: answers.pop(0))
-    assert client.get("/api/products/4011111111113").json() is None
-    assert client.get("/api/products/4011111111113").json()["name"] == "Kaffee"
-
-
-def test_not_found_everywhere_is_cached(client, monkeypatch):
-    calls = []
-    monkeypatch.setattr(products, "_get_json", lambda url: calls.append(url))  # überall „404“
-    assert client.get("/api/products/4011111111114").json() is None
-    n = len(calls)
-    assert client.get("/api/products/4011111111114").json() is None
-    assert len(calls) == n  # sicheres „nicht gefunden“ kommt aus dem Zwischenspeicher
-
-
-def test_image_download_blocks_home_network():
-    for url in ["http://example.com/a.jpg", "https://127.0.0.1/a.jpg", "https://192.168.1.10/x.jpg",
-                "https://localhost/x.jpg", "file:///etc/passwd"]:
-        assert products.download_image(url) is None, url
+def test_no_product_lookup_left():
+    import pathlib as pl
+    src = pl.Path(db.__file__).parent
+    assert not (src / "products.py").exists()
+    for f in src.rglob("*.py"):
+        text = f.read_text("utf-8")
+        assert "urllib.request" not in text and "openfoodfacts" not in text, f
 
 
 def test_labels_pdf(client):
@@ -97,13 +50,13 @@ def test_labels_pdf(client):
 def test_migration_from_v1_keeps_data_and_backs_up(client):
     client.post("/api/items", json={"name": "Altbestand"})
     conn = db.connect()
-    conn.execute("DROP TABLE barcode_cache")
     conn.execute("DROP TABLE reminders")
     conn.execute("UPDATE schema_version SET version = 1")
     conn.close()
     conn = db.init()
     assert conn.execute("SELECT version FROM schema_version").fetchone()[0] == len(db.MIGRATIONS)
     assert conn.execute("SELECT name FROM items").fetchone()[0] == "Altbestand"
+    assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'barcode_cache'").fetchone()
     conn.close()
     assert list(db.BACKUP_DIR.glob("lager-*-vor-migration-2.db"))
     old = sqlite3.connect(next(db.BACKUP_DIR.glob("*.db")))

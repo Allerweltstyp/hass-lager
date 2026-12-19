@@ -548,12 +548,7 @@ async function viewEdit(id, params) {
     const l = (await locations(true)).find((x) => String(x.id) === presetLoc);
     if (l) loc = { id: l.id, path: l.path };
   }
-  let product = null;
-  if (isNew && params.get("barcode")) {
-    it.barcode = params.get("barcode");
-    product = await api("products/" + encodeURIComponent(it.barcode)).catch(() => null);
-    if (product) it.name = productName(product);
-  }
+  if (isNew && params.get("barcode")) it.barcode = params.get("barcode");
   const allTags = await api("tags");
   let tags = [...it.tags];
   const counting = it.quantity !== null;
@@ -565,8 +560,7 @@ async function viewEdit(id, params) {
       <div class="chips" id="tagchips"></div>
       <input id="tagin" list="taglist" placeholder="Tag eingeben und Enter / Komma" enterkeyhint="done">
       <datalist id="taglist">${allTags.map((t) => `<option value="${esc(t.name)}">`).join("")}</datalist>
-      ${isNew ? `<label>Fotos</label><input type="file" id="photos" accept="image/*" multiple>
-        <label id="pimg-row" ${product?.image_url ? "" : "hidden"}><input type="checkbox" id="pimg" checked style="width:auto"> Produktbild aus der Datenbank übernehmen</label>` : ""}
+      ${isNew ? `<label>Fotos</label><input type="file" id="photos" accept="image/*" multiple>` : ""}
       <label><input type="checkbox" id="count" ${counting ? "checked" : ""} style="width:auto"> Menge zählen</label>
       <div id="countbox" class="grid2" ${counting ? "" : "hidden"}>
         <div><label for="quantity">Menge</label><input id="quantity" type="number" min="0" inputmode="numeric" value="${it.quantity ?? 1}"></div>
@@ -635,10 +629,6 @@ async function viewEdit(id, params) {
     const code = await Scanner.scan({ title: "Barcode scannen" });
     if (!code) return;
     $("barcode").value = code;
-    const p = await api("products/" + encodeURIComponent(code)).catch(() => null);
-    if (p && !$("name").value.trim()) $("name").value = productName(p);
-    if (p) toast("Produkt: " + productName(p));
-    if (isNew) { product = p; $("pimg-row").hidden = !p?.image_url; }
   };
 
   const num = (v) => v === "" ? null : Number(v);
@@ -666,9 +656,6 @@ async function viewEdit(id, params) {
           const fd = new FormData();
           fd.append("file", f);
           await api(`items/${saved.id}/photos`, { method: "POST", body: fd }).catch((err) => toast(err.message));
-        }
-        if (product?.image_url && $("pimg").checked && body.barcode) {
-          await api(`items/${saved.id}/photos/from-product`, { method: "POST" }).catch(() => toast("Produktbild nicht verfügbar"));
         }
       }
       const kept = ["purchase_date", "warranty_until"].filter((k) => body[k] === null && saved[k]);
@@ -714,12 +701,6 @@ async function viewTags() {
 
 // ---------------------------------------------------------------- Scannen
 
-function productName(p) {
-  if (!p) return "";
-  const brand = p.brand && !p.name.toLowerCase().includes(p.brand.toLowerCase()) ? p.brand + " " : "";
-  return (brand + p.name + (p.quantity ? " (" + p.quantity + ")" : "")).trim();
-}
-
 async function viewScan() {
   const $view = currentView();
   $view.innerHTML = `<h1>Scannen</h1>
@@ -752,19 +733,11 @@ async function runScan() {
     box.innerHTML = `<h2>${r.items.length} Gegenstände mit diesem Barcode</h2>
       <ul class="list">${r.items.map(itemRow).join("")}</ul>
       <div class="actions"><a class="btn soft" href="${newLink}">＋ Weiteren anlegen</a></div>`;
-  } else if (r.type === "product" && r.product) {
-    const p = r.product;
-    box.innerHTML = `<div class="card product">
-        ${p.image_url ? `<img src="${esc(p.image_url)}" alt="" referrerpolicy="no-referrer">` : ""}
-        <div><div class="title">${esc(productName(p))}</div>
-        <div class="muted small">Barcode ${esc(r.code)} · Quelle: ${esc(p.source)}</div>
-        <p>Noch nicht im Lager.</p></div></div>
-      <div class="actions"><a class="btn" href="${newLink}">＋ Ins Lager aufnehmen</a></div>`;
   } else if (r.type === "unknown") {
     box.innerHTML = `<div class="empty">Etikett ${esc(r.code)} gehört zu keinem Ort oder Gegenstand (mehr).</div>`;
   } else {
     box.innerHTML = `<div class="card"><div class="title">Unbekannter Code</div>
-        <div class="muted small">${esc(r.code)} – keine Produktdaten gefunden.</div></div>
+        <div class="muted small">Barcode ${esc(r.code)} ist noch keinem Gegenstand zugeordnet.</div></div>
       <div class="actions"><a class="btn" href="${newLink}">＋ Mit diesem Barcode anlegen</a></div>`;
   }
 }
@@ -838,13 +811,11 @@ async function viewBox(id) {
     } else if (r.type === "unknown") {
       entry = { text: `Unbekanntes Etikett ${r.code}` };
     } else {
-      const p = r.product;
-      const name = await ask({ title: "Neuer Gegenstand", text: `Barcode ${r.code}${p ? "" : " – keine Produktdaten gefunden"}`,
-        input: true, value: productName(p), placeholder: "Name",
+      const name = await ask({ title: "Neuer Gegenstand", text: `Barcode ${r.code}`,
+        input: true, value: "", placeholder: "Name",
         buttons: [{ label: "Überspringen", cls: "ghost" }, { label: "Anlegen", value: true }] });
       if (name && name.trim()) {
         const item = await api("items", { method: "POST", json: { name: name.trim(), barcode: r.code, location_id: id } });
-        if (p?.image_url) await api(`items/${item.id}/photos/from-product`, { method: "POST" }).catch(() => {});
         entry = { text: `★ ${item.name}`, sub: "neu angelegt",
           undo: () => api("items/" + item.id, { method: "DELETE" }) };
       }

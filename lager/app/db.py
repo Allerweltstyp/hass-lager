@@ -109,6 +109,10 @@ MIGRATIONS: list[list[str]] = [
         "CREATE INDEX idx_reminders_due ON reminders(due)",
         "CREATE INDEX idx_reminders_item ON reminders(item_id)",
     ],
+    # 5: Produktdaten-Abfrage entfernt (0.4.7) – zwischengespeicherte Ergebnisse löschen
+    [
+        "DROP TABLE IF EXISTS barcode_cache",
+    ],
 ]
 
 
