@@ -665,7 +665,7 @@ async function viewEdit(id, params) {
   const allTags = await api("tags");
   let tags = [...it.tags];
   const counting = it.quantity !== null;
-  $view.innerHTML = `${isNew ? "" : `<a class="back" href="#/item/${id}" data-history>‹ Abbrechen</a>`}<h1>${isNew ? "Neuer Gegenstand" : "Bearbeiten"}</h1>
+  $view.innerHTML = `${isNew ? "" : `<a class="back" href="#/item/${id}" data-history>‹ Abbrechen</a>`}${isNew ? `<div class="actions end"><a class="btn ghost" href="#/data">⇅ Import & Export</a></div>` : ""}<h1>${isNew ? "Neuer Gegenstand" : "Bearbeiten"}</h1>
     <form class="edit" id="f" autocomplete="off">
       <label for="name">Name *</label><input id="name" required maxlength="300" value="${esc(it.name)}">
       <label>Ort</label><button type="button" class="picker-btn" id="loc" ${it.archived_at ? "disabled" : ""}>${
@@ -792,8 +792,7 @@ async function viewTags() {
   const $view = currentView();
   const tags = await api("tags");
   $view.innerHTML = `<div class="actions end"><a class="btn ghost" href="#/labels">🏷 Etiketten drucken${labelQueue.count() ? ` (${labelQueue.count()})` : ""}</a>
-    <a class="btn ghost" href="#/archive">🗄 Archiv</a>
-    <a class="btn ghost" href="#/data">⇅ Import & Export</a></div><h1>Tags</h1>
+    <a class="btn ghost" href="#/archive">🗄 Archiv</a></div><h1>Tags</h1>
     ${tags.length ? `<ul class="list">${tags.map((t) => `<li class="row">
       <a class="main" href="#/?tag=${encodeURIComponent(t.name)}"><div class="title">#${esc(t.name)}</div>
       <div class="sub">${t.item_count} Gegenstände</div></a>
@@ -1199,7 +1198,7 @@ const CSV_TEMPLATE = "\ufeffName;Ort;Tags;Menge;Einheit;Mindestbestand;Barcode;B
 async function viewData() {
   const $view = currentView();
   const stats = await api("stats").catch(() => null);
-  $view.innerHTML = `${backLink("#/tags", "Tags")}<h1>Import & Export</h1>
+  $view.innerHTML = `${backLink("#/new", "Neu")}<h1>Import & Export</h1>
     <h2>Exportieren</h2>
     <div class="card">
       <div class="title">Tabelle (CSV)</div>
@@ -1294,7 +1293,7 @@ async function route() {
   const [path, query] = hash.split("?");
   const params = new URLSearchParams(query || "");
   const parts = path.split("/").filter(Boolean);
-  const tab = { loc: "loc", locitems: "loc", box: "loc", new: "new", tags: "tags", labels: "tags", data: "tags", archive: "tags", scan: "scan", code: "scan" }[parts[0]] || "search";
+  const tab = { loc: "loc", locitems: "loc", box: "loc", new: "new", tags: "tags", labels: "tags", data: "new", archive: "tags", scan: "scan", code: "scan" }[parts[0]] || "search";
   document.querySelectorAll(".tabbar a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
   // Jede Ansicht bekommt ein frisches Element: verspätete Antworten einer vorigen Ansicht landen im Leeren.
   const mine = document.createElement("main");

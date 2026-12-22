@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.2
+- **Import & Export** ist umgezogen: jetzt unter **Neu** (oben rechts) statt unter Tags.
+
 ## 0.5.1
 - **Fotos drehen**: Foto antippen → **⟲ Links** / **⟳ Rechts**, oder unter „Fotos verwalten“ mit ⟳.
   Gilt auch für Belege; Vorschaubilder in Listen werden sofort aktualisiert.

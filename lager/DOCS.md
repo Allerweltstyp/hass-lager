@@ -118,7 +118,7 @@ Die Benachrichtigung geht an das Handy, das gescannt hat. Abschaltbar unter
 
 ## Import & Export
 
-Unter **Tags → ⇅ Import & Export**:
+Unter **Neu → ⇅ Import & Export** (oben rechts):
 
 - **Tabelle exportieren (CSV)** – alle Gegenstände mit Ort, Tags, Menge, Kaufdatum, Preis,
   Garantie und Verleih; öffnet sich in Excel/Numbers (z. B. für die Hausratversicherung).

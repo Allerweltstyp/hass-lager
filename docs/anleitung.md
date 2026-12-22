@@ -30,8 +30,8 @@ Unten ist eine Leiste mit fünf Bereichen:
 | **⌖ Scannen** | Etikett, Barcode oder QR-Code mit der Kamera lesen |
 | **⌂ Orte** | Die Struktur deines Hauses: Räume, Regale, Kisten |
 | **⌕ Suchen** (Mitte) | Startseite: Suche, zuletzt geänderte Dinge und Hinweise |
-| **＋ Neu** | Einen Gegenstand erfassen |
-| **# Tags** | Stichwörter verwalten, außerdem **Etiketten drucken**, **Archiv** und **Import & Export** |
+| **＋ Neu** | Einen Gegenstand erfassen, außerdem **Import & Export** (oben rechts) |
+| **# Tags** | Stichwörter verwalten, außerdem **Etiketten drucken** und **Archiv** |
 
 <p>
 <img src="bilder/01-suche.png" width="260" alt="Startseite mit Suche und Hinweisen">
@@ -189,7 +189,7 @@ einstellbaren Zahl von Tagen daran.
   **✕** neben dem Feld und dann **Speichern**.
 - Den Kassenbon fotografieren: Gegenstand öffnen → **🧾 Beleg hinzufügen**.
 - Mit der Integration kommt rechtzeitig vor Ablauf der Garantie eine Erinnerung.
-- Für die Versicherung, etwa nach einem Schaden: **Tags → ⇅ Import & Export → Tabelle
+- Für die Versicherung, etwa nach einem Schaden: **Neu → ⇅ Import & Export → Tabelle
   exportieren**. Die Liste mit Preisen und Kaufdaten öffnet sich in Excel oder Numbers.
 
 ### Wartung und wiederkehrende Aufgaben
@@ -251,7 +251,7 @@ Datum, Grund und letztem Ort. So weißt du auch später noch, was du wann verkau
 
 Du hast schon eine Liste in Excel oder Numbers? Dann musst du nicht alles abtippen.
 
-1. **Tags → ⇅ Import & Export → Vorlage** lädt eine Beispieldatei mit den passenden Spalten.
+1. **Neu → ⇅ Import & Export → Vorlage** lädt eine Beispieldatei mit den passenden Spalten.
 2. Deine Liste als **CSV** speichern. Pflicht ist nur die Spalte **Name**. Orte schreibst du als Pfad, etwa
    `Haus › Keller › Regal 2` (auch `>` oder `/` gehen). Fehlende Orte legt die App selbst an.
 3. **Datei wählen**: Du siehst erst eine **Vorschau** mit Zeilenzahl, erkannten Spalten, neuen Orten
