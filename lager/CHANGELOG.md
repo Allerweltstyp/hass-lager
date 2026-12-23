@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.3
+- Behoben: Beim Einlesen einer Tabelle wurden Ortsnamen mit Trennzeichen zerlegt. Aus „Kabel/Adapter“
+  wurde „Kabel › Adapter“, und der Gegenstand landete dort. Vorhandene Orte werden jetzt am ganzen
+  Namen erkannt. Steht `›` im Pfad (wie im Export), trennt nur dieses Zeichen.
+
 ## 0.5.2
 - **Import & Export** ist umgezogen: jetzt unter **Neu** (oben rechts) statt unter Tags.
 
