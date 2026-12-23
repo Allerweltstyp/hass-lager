@@ -125,7 +125,8 @@ Unter **Neu → ⇅ Import & Export** (oben rechts):
 - **Alles exportieren (ZIP)** – inkl. Fotos und Belegen, als eigene Sicherung.
 - **Tabelle einlesen (CSV)** – viele Gegenstände auf einmal anlegen. Erste Zeile mit
   Überschriften, mindestens `Name`; Orte als Pfad wie `Haus › Keller › Regal 2` (auch `>` oder `/`)
-  werden bei Bedarf angelegt. Erst Vorschau, dann **Übernehmen** (vorher automatische Sicherung).
+  werden bei Bedarf angelegt. Enthält ein neuer Ortsname selbst einen Schrägstrich, trenne mit `›`:
+  `Haus › Kabel/Adapter`. Erst Vorschau, dann **Übernehmen** (vorher automatische Sicherung).
   Zeilen mit einem vorhandenen `Code` aus einem Export werden aktualisiert – so kannst du einen
   Export in Excel bearbeiten und wieder einlesen. Dabei leert eine leere Zelle das Feld (z. B. ein
   Kaufdatum löschen); eine Spalte, die in der Datei fehlt, bleibt unverändert. Unter **Vorlage** gibt es eine Beispieldatei.

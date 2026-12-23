@@ -254,6 +254,7 @@ Du hast schon eine Liste in Excel oder Numbers? Dann musst du nicht alles abtipp
 1. **Neu → ⇅ Import & Export → Vorlage** lädt eine Beispieldatei mit den passenden Spalten.
 2. Deine Liste als **CSV** speichern. Pflicht ist nur die Spalte **Name**. Orte schreibst du als Pfad, etwa
    `Haus › Keller › Regal 2` (auch `>` oder `/` gehen). Fehlende Orte legt die App selbst an.
+   Enthält ein neuer Ortsname selbst einen Schrägstrich, trenne mit `›`: `Haus › Kabel/Adapter`.
 3. **Datei wählen**: Du siehst erst eine **Vorschau** mit Zeilenzahl, erkannten Spalten, neuen Orten
    und eventuellen Fehlern. Erst **Übernehmen** schreibt etwas.
 

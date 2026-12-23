@@ -56,6 +56,7 @@ ALIASES = {
     "warranty_until": ["garantie bis", "garantie", "gewährleistung", "warranty"],
     "lent_to": ["verliehen an", "verliehen", "ausgeliehen an"],
 }
+EXPORT_SEP = re.compile(r"\s*›\s*")  # so schreibt der Export Pfade
 PATH_SEP = re.compile(r"\s*(?:›|>|/|\\)\s*")
 
 
@@ -229,7 +230,7 @@ def parse_csv(raw: bytes) -> tuple[list[dict], list[dict], list[str]]:
             if "code" in rec:
                 row["code"] = rec["code"].strip().upper()
             if "location" in rec:
-                row["location"] = [p for p in PATH_SEP.split(rec["location"].strip()) if p]
+                row["location"] = rec["location"].strip()
             if "tags" in rec:
                 row["tags"] = [t.strip() for t in re.split(r"[,;|]", rec["tags"]) if t.strip()]
             if "quantity" in rec:
@@ -253,6 +254,35 @@ def _find_location(locs: dict, parent: int | None, name: str) -> int | None:
         if row["parent_id"] == parent and row["name"].strip().lower() == name.lower():
             return row["id"]
     return None
+
+
+def _split_location(locs: dict, text: str) -> list[str]:
+    """Zerlegt einen Orts-Pfad in Namen.
+
+    Trennzeichen dürfen auch in Ortsnamen vorkommen („Kabel/Adapter“). Deshalb gilt der längste
+    Abschnitt, den es als Ort schon gibt. Enthält der Pfad „›“, trennt nur dieses Zeichen neue Orte.
+    """
+    sep = EXPORT_SEP if "›" in text else PATH_SEP
+    seps = [m.span() for m in sep.finditer(text)]
+    starts = [0] + [end for _, end in seps]
+    ends = [start for start, _ in seps] + [len(text)]
+    parts: list[str] = []
+    parent, known, i = None, True, 0
+    while i < len(starts):
+        found, last = None, i
+        if known:
+            for last in range(len(ends) - 1, i - 1, -1):
+                found = _find_location(locs, parent, text[starts[i]:ends[last]])
+                if found is not None:
+                    break
+        if found is not None:
+            parts.append(locs[found]["name"].strip())
+            parent = found
+        elif starts[i] < ends[i]:  # leere Abschnitte („Keller//Regal“) überspringen
+            parts.append(text[starts[i]:ends[i]])
+            known = False
+        i = last + 1
+    return parts
 
 
 def _plan(conn, rows: list[dict]) -> dict:
@@ -307,6 +337,10 @@ async def import_csv(request: Request, file: UploadFile = File(...), apply: bool
     if len(raw) > MAX_CSV:
         raise HTTPException(413, "Die Datei ist zu groß (max. 10 MB).")
     rows, errors, columns = parse_csv(raw)
+    locs = load_locations(conn)
+    for row in rows:
+        if "location" in row:
+            row["location"] = _split_location(locs, row["location"])
     plan = _plan(conn, rows)
     result = {"columns": columns, "rows": len(rows), "errors": errors[:50], "error_count": len(errors),
               **plan, "sample": [r["name"] for r in rows[:5]], "applied": False}

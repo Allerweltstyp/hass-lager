@@ -88,6 +88,48 @@ def test_export_import_roundtrip_updates_by_code(client):
     assert client.get("/api/stats").json()["items"] == 2
 
 
+def _import(client, text: str) -> dict:
+    files = {"file": ("liste.csv", text.encode("utf-8"), "text/csv")}
+    preview = client.post("/api/import/csv", files=files).json()
+    done = client.post("/api/import/csv?apply=true", files=files).json()
+    assert done["applied"] and done["new_locations"] == preview["new_locations"]
+    return done
+
+
+def _location_of(client, name: str) -> list[str]:
+    found = client.get("/api/items", params={"q": name}).json()["items"][0]
+    return [p["name"] for p in client.get(f"/api/items/{found['id']}").json()["location_path"]]
+
+
+def test_roundtrip_keeps_locations_with_separator_in_name(client):
+    haus = client.post("/api/locations", json={"name": "Haus"}).json()
+    for i, name in enumerate(["Kabel/Adapter", "Kabel / Stecker", "Schrauben > 5 mm", "Links › Rechts", "Netz\\Strom"]):
+        inner = client.post("/api/locations", json={"name": name, "parent_id": haus["id"]}).json()
+        top = client.post("/api/locations", json={"name": name}).json()
+        client.post("/api/items", json={"name": f"Innen{i}", "location_id": inner["id"]})
+        client.post("/api/items", json={"name": f"Oben{i}", "location_id": top["id"]})
+    before = client.get("/api/items").json()["items"]
+    done = _import(client, client.get("/api/export/items.csv").content.decode("utf-8-sig"))
+    assert done["update"] == 10 and done["new_locations"] == []
+    after = client.get("/api/items").json()["items"]
+    assert {i["name"]: i["location"] for i in after} == {i["name"]: i["location"] for i in before}
+    assert _location_of(client, "Innen0") == ["Haus", "Kabel/Adapter"]
+
+
+def test_import_keeps_slash_in_new_location_of_exported_path(client):
+    done = _import(client, "Name;Ort\nHDMI-Kabel;Haus › Kabel/Adapter\n")
+    assert done["new_locations"] == ["Haus", "Haus › Kabel/Adapter"]
+    assert _location_of(client, "HDMI-Kabel") == ["Haus", "Kabel/Adapter"]
+
+
+def test_import_finds_slash_name_in_handwritten_path(client):
+    haus = client.post("/api/locations", json={"name": "Haus"}).json()
+    client.post("/api/locations", json={"name": "Kabel/Adapter", "parent_id": haus["id"]})
+    done = _import(client, "Name;Ort\nHDMI-Kabel;Haus/kabel/adapter/Fach 1\n")
+    assert done["new_locations"] == ["Haus › Kabel/Adapter › Fach 1"]
+    assert _location_of(client, "HDMI-Kabel") == ["Haus", "Kabel/Adapter", "Fach 1"]
+
+
 def test_import_csv_needs_name_column(client):
     r = client.post("/api/import/csv", files={"file": ("x.csv", b"Ort;Menge\nKeller;2\n", "text/csv")})
     assert r.status_code == 400 and "Name" in r.json()["detail"]
