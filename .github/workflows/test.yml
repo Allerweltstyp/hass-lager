@@ -23,6 +23,13 @@ jobs:
       - name: Home Assistant (Testumgebung) installieren
         run: pip install pytest-homeassistant-custom-component==0.13.316 hassil==3.5.0 home-assistant-intents==2026.1.28
       - run: pytest -c tests_ha/pytest.ini tests_ha -q -p no:cacheprovider
+  apparmor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t lager-test lager
+      - name: App darf nur an ihre eigenen Ordner
+        run: tests/apparmor.sh lager-test
   build:
     runs-on: ubuntu-latest
     steps:

@@ -138,8 +138,11 @@ Unter **Neu → ⇅ Import & Export** (oben rechts):
   Von unterwegs funktioniert es überall dort, wo du Home Assistant erreichst.
   Die Integration spricht die App im internen Home-Assistant-Netz mit einem geheimen
   Token an; der Token liegt nur in der App und in der (nicht öffentlichen) HA-Konfiguration.
-- Die App darf in die Home-Assistant-Konfiguration schreiben – ausschließlich, um
-  `custom_components/lager` und `blueprints/automation/lager` abzulegen.
+- In der Home-Assistant-Konfiguration kommt die App nur an `custom_components/lager` und
+  `blueprints/automation/lager` (dort legt sie Integration und Assist-Vorlage ab). Alles andere, z. B.
+  `secrets.yaml` oder Anmeldedaten, sperrt ein AppArmor-Profil (`apparmor.txt`) – auch zum Lesen.
+  Das setzt ein System mit AppArmor voraus, wie Home Assistant OS. Die Integration selbst läuft in
+  Home Assistant und hat dort dieselben Rechte wie jede andere Integration.
 - Daten liegen in `/data` der App (Datenbank `lager.db` + Ordner `photos`) und sind
   in den normalen **Home-Assistant-Backups** enthalten. Tipp: Backups zusätzlich auf
   ein NAS legen (Einstellungen → System → Speicher → Netzwerkspeicher).

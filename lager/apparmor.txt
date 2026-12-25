@@ -1,0 +1,48 @@
+#include <tunables/global>
+
+# Erlaubnisliste für die App: Was hier nicht steht, ist gesperrt. Vor allem ist von der
+# Home-Assistant-Konfiguration (/homeassistant) nur der eigene Teil erreichbar, siehe unten.
+# Der Supervisor lädt das Profil beim Installieren/Aktualisieren und setzt den Namen ein.
+# Getestet in tests/apparmor.sh – neue Pfade oder Programme der App hier ergänzen.
+profile lager flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+
+  network inet stream,
+  network inet6 stream,
+  network inet dgram,
+  network inet6 dgram,
+  network unix stream,
+  signal (receive),
+
+  # Eigene Ordner in der HA-Konfiguration können einem anderen Benutzer gehören
+  capability chown,
+  capability dac_override,
+  capability dac_read_search,
+  capability fowner,
+
+  # Python und App (nur lesen; ausführbar ist nur Python, keine Shell)
+  / r,
+  /etc/{,**} r,
+  /lib/{,**} mr,
+  /usr/lib/{,**} mr,
+  /usr/share/{,**} r,
+  /usr/local/{,**} mr,
+  /usr/local/bin/python3* ix,
+  /opt/lager/{,**} r,
+  /dev/tty rw,
+  /dev/console rw,
+  /dev/pts/* rw,
+
+  # Eigene Daten und Zwischenablage für Uploads
+  /data/{,**} rwk,
+  /tmp/{,**} rwk,
+
+  # Home-Assistant-Konfiguration: nur Lager-Integration und Lager-Blueprint.
+  # Die übergeordneten Ordner darf die App nur anlegen, falls sie noch fehlen.
+  /homeassistant/custom_components/ w,
+  /homeassistant/custom_components/lager/{,**} rw,
+  /homeassistant/custom_components/lager.tmp/{,**} rw,
+  /homeassistant/blueprints/ w,
+  /homeassistant/blueprints/automation/ w,
+  /homeassistant/blueprints/automation/lager/{,**} rw,
+}
