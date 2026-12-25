@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.4
+- **Weniger Rechte in Home Assistant**: Die App kommt in der Home-Assistant-Konfiguration nur noch an
+  `custom_components/lager` und `blueprints/automation/lager`. Alles andere darin (z. B. `secrets.yaml`,
+  Anmeldedaten, andere Integrationen) ist per AppArmor gesperrt, auch zum Lesen.
+- Nach dem Update Home Assistant einmal neu starten, wie bei jeder neuen Version.
+
 ## 0.5.3
 - Behoben: Beim Einlesen einer Tabelle wurden Ortsnamen mit Trennzeichen zerlegt. Aus „Kabel/Adapter“
   wurde „Kabel › Adapter“, und der Gegenstand landete dort. Vorhandene Orte werden jetzt am ganzen

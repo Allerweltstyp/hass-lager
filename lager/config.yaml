@@ -1,5 +1,5 @@
 name: Lager
-version: "0.5.3"
+version: "0.5.4"
 slug: lager
 description: Inventar für zu Hause – Orte, Tags, Fotos und Suche
 url: https://github.com/Allerweltstyp/lager
@@ -15,6 +15,7 @@ panel_icon: mdi:archive-search-outline
 panel_title: Lager
 # Auch Nutzer ohne Admin-Rechte dürfen die Lager-Seite öffnen
 panel_admin: false
+# Schreibzugriff nur auf die eigenen Ordner darin, siehe apparmor.txt
 map:
   - type: homeassistant_config
     read_only: false
